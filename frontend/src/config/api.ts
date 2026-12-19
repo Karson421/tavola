@@ -4,8 +4,8 @@
  *
  * 重要提示：
  * 1. 开发环境配置：
- *    - Android 虚拟机：使用 'http://10.0.2.2:5000'（10.0.2.2 是虚拟机访问宿主机的特殊 IP）
- *    - iOS 模拟器：使用 'http://localhost:5000'
+ *    - Android 虚拟机：使用 'http://10.0.2.2:5050'（10.0.2.2 是虚拟机访问宿主机的特殊 IP）
+ *    - iOS 模拟器：使用 'http://localhost:5050'
  *    - 实机（Android/iOS）：优先从 Expo dev host 自动获取电脑 IP；
  *      若获取失败，设置 EXPO_PUBLIC_DEV_API_HOST / EXPO_PUBLIC_DEV_API_PORT
  *
@@ -49,6 +49,7 @@ const getHostFromExpo = (): string | null => {
 
 // 根据平台选择合适的基础 URL
 const getDevBaseUrl = () => {
+  if (Platform.OS === 'web') return `http://${DEV_API_HOST || 'localhost'}:${DEV_API_PORT}`;
   if (Platform.OS === 'android') {
     // Android 虚拟机使用 10.0.2.2 访问宿主机
     // 如果是物理设备，可以改为电脑的 IP 地址
@@ -62,7 +63,6 @@ const getDevBaseUrl = () => {
     }
   }
 
-  if (Platform.OS === 'web') return 'http://' + (DEV_API_HOST || window.location.hostname) + ':' + DEV_API_PORT;
   const host = DEV_API_HOST || getHostFromExpo();
   if (host) {
     return `http://${host}:${DEV_API_PORT}`;// 实机使用电脑 IP
@@ -77,7 +77,7 @@ const getDevBaseUrl = () => {
 // Sample recipes change the catalogue, never the network destination.
 // Web deployments use a same-origin proxy. Devices can override the Expo host.
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') ??
-  (__DEV__ ? getDevBaseUrl() : Platform.OS === 'web' ? '' : 'http://127.0.0.1:5050');
+  (__DEV__ ? getDevBaseUrl() : Platform.OS === 'web' ? '' : 'http://localhost:5050');
 
 export const API_CONFIG = {
   BASE_URL: API_BASE_URL,

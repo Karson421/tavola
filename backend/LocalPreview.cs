@@ -68,7 +68,6 @@ internal static class LocalPreview
                 await db.SaveChangesAsync();
             }
             await transaction.CommitAsync();
-            return;
         }
         // The normalisation endpoints use SQL tables outside the EF model.
         await db.Database.ExecuteSqlRawAsync("""

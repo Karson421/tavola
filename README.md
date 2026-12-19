@@ -1,6 +1,6 @@
 # Tavöla Showcase
 
-Larder is a mobile recipe and meal-planning application created by a university consulting team. The project combines an Expo React Native client with an ASP.NET Core API.
+Tavöla (repository name Larder) is a mobile and web recipe and meal-planning application created by a university consulting team. The project combines an Expo React Native client with an ASP.NET Core API.
 
 ## Project source and attribution
 
@@ -16,22 +16,20 @@ Expo, React Native, TypeScript, ASP.NET Core and PostgreSQL.
 
 ## Run the local preview
 
-Use Node.js and the Expo tooling required by the project.
+Start Docker Desktop and install Node.js and the .NET 10 SDK. Use two terminals.
 
-1. In `frontend/`, run `npm install`.
-2. Copy `.env.example` to `.env` in `frontend/`.
+1. From the repository root, run `sh backend/local-demo.sh`. Wait for `http://localhost:5050/healthz` to respond. The launcher starts PostgreSQL on loopback port 55432.
+2. In `frontend/`, run `npm install` and copy `.env.example` to `.env` on first setup. Keep existing private settings when updating.
 3. Run `EXPO_OFFLINE=1 npx expo start --web --localhost --port 8086`.
-4. Open `http://127.0.0.1:8086` and choose **Skip** to enter the local demo.
-
-The local demo uses bundled sample recipes. The original packaged database and native build folders are excluded. The ASP.NET API builds and its Swagger page responds, but database-backed routes require a PostgreSQL configuration that is not included. The recipe list and a recipe detail page were verified in the Expo web preview. The iOS simulator build is not verified.
+4. Open `http://localhost:8086` and choose **Skip**. The bundled catalogue works independently. Synced lists and account features need the API. Physical phones need a reachable host instead of localhost.
 
 ## Configuration and scope
 
-Third-party AI features require your own `EXPO_PUBLIC_GEMINI_API_KEY`. Google sign-in also requires client IDs. No credentials or production API URL are included. Local environment files, database files, dependencies, generated native projects and build output are excluded. Confirm permissions for bundled recipe images, fonts, video and other team materials before public release. This repository has no open-source license.
+The kitchen assistant uses server-side OpenCode configuration. Leave `EXPO_PUBLIC_GEMINI_API_KEY` empty for public builds. Older Gemini screens require a separate server integration before public use. Google sign-in also requires client IDs. No credentials or production API URL are included. Local environment files, database files, dependencies, generated native projects and build output are excluded. Confirm permissions for bundled recipe images, fonts, video and other team materials before public release. This repository has no open-source license.
 
 ## Desktop and local kitchen preview
 
-Run Docker Desktop, then run `sh backend/local-demo.sh` from the repository root with the .NET 9 SDK installed. This starts a dedicated PostgreSQL 16 container on loopback port 55432 and the development API on port 5050. The first run creates an ignored password file, a named volume, the local guest and the illustrated sample recipes. Keep the password file together with the database. Stop the API with Ctrl+C and the database with `docker stop larder-preview-db`. This development setup uses an anonymous guest and must stay local.
+Run Docker Desktop, then run `sh backend/local-demo.sh` from the repository root with the .NET 10 SDK installed. This starts a dedicated PostgreSQL 16 container on loopback port 55432 and the development API on port 5050. The first run creates an ignored password file, a named volume, the local guest and the illustrated sample recipes. Keep the password file together with the database. Stop the API with Ctrl+C and the database with `docker stop larder-preview-db`. This development setup uses an anonymous guest and must stay local.
 
 Use the Expo web instructions above in another terminal. At 900px and wider the browser switches to desktop navigation. Use Discover to open a recipe, choose a future time, select Schedule and check Week plan. Guest plans are stored locally and scheduled catalogue meals sync with the preview database. Shopping entries can be used locally. The account view checks the API catalogue independently of the bundled sample collection. The endpoint `/api/preview/status` reports database recipe count and whether a model key is configured.
 
