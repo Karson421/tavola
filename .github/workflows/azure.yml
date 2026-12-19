@@ -1,0 +1,88 @@
+name: Test and deploy to Azure
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: azure-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      HUSKY: '0'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: npm ci --prefix frontend --ignore-scripts
+      - name: Run tests
+        run: dotnet test backend/tests/API.Tests/Overcooked.API.Tests.csproj -c Release && cd frontend && npm run typecheck
+      - name: Build website
+        working-directory: frontend
+        run: EXPO_PUBLIC_DEV_MODE=false npm run build:web
+      - name: Assemble ARM64 deployment
+        run: |
+          test -s frontend/dist/index.html
+          docker build -t ks-larder:$GITHUB_SHA backend
+          mkdir bundle
+          cp -R frontend/dist bundle/site
+          (cd backend && node preview-data.mjs)
+          cp backend/.preview-recipes.json bundle/catalogue.json
+          docker save ks-larder:$GITHUB_SHA > bundle/image.tar
+          tar -C bundle -czf release.tgz .
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: tested
+          path: release.tgz
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SITE: https://tavola-20-89-97-249.sslip.io
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: tested
+      - name: Hand off tested build and verify Azure
+        run: |
+          tag="azure-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          head_sha() { gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha; }
+          if [[ $(head_sha) != "$GITHUB_SHA" ]]; then echo "Superseded"; exit 0; fi
+          gh release create "$tag" release.tgz --target "$GITHUB_SHA" --prerelease --title "Azure staging $GITHUB_RUN_ID" --notes "Temporary deployment bundle"
+          trap 'gh release delete "$tag" --cleanup-tag --yes' EXIT
+          for i in {1..58}; do
+            if [[ $(curl -fsS --max-time 8 "$SITE/deployed.txt?run=$GITHUB_RUN_ID" 2>/dev/null || true) == "$GITHUB_SHA" ]]; then
+              curl -fsS --retry 3 --max-time 15 "$SITE/healthz"
+              echo "Deployed $GITHUB_SHA to $SITE" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if (( i % 6 == 0 )) && [[ $(head_sha) != "$GITHUB_SHA" ]]; then echo "Superseded"; exit 0; fi
+            sleep 15
+          done
+          echo "::error::No healthy release acknowledged by Azure"
+          exit 1
