@@ -123,8 +123,11 @@ function formatScheduledTimeShort(date: Date): string {
 }
 
 export function RecipeDetailScreen() {
-  const [mealTime,setMealTime]=useState('');
-  const [scheduled,setScheduled]=useState(false);
+  const [scheduled, setScheduled] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
+  const [planDayOffset, setPlanDayOffset] = useState(0);
+  const [planTime, setPlanTime] = useState('18:30');
+  const [planError, setPlanError] = useState('');
   const viewport = useWindowDimensions();
   const inset = Math.max(32, (viewport.width - 1180) / 2);
   const photoWidth = Math.min(530, (viewport.width - inset * 2) * 0.45);
@@ -450,6 +453,34 @@ export function RecipeDetailScreen() {
     ? recipe.ingredients
     : recipe.ingredients.slice(0, 6);
   const hasMoreIngredients = recipe.ingredients.length > 6;
+  const planDays = Array.from({ length: 7 }, (_, offset) => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() + offset);
+    return date;
+  });
+  const planPresets = [
+    { label: i18n.language.startsWith('zh') ? '早餐' : 'Breakfast', time: '08:00' },
+    { label: i18n.language.startsWith('zh') ? '午餐' : 'Lunch', time: '12:30' },
+    { label: i18n.language.startsWith('zh') ? '晚餐' : 'Dinner', time: '18:30' },
+  ];
+  const handleDesktopSchedule = () => {
+    const date = new Date(planDays[planDayOffset] ?? planDays[0]);
+    const [hours, minutes] = planTime.split(':').map(Number);
+    if (Number.isNaN(hours) || Number.isNaN(minutes)) {
+      setPlanError(i18n.language.startsWith('zh') ? '请选择时间。' : 'Choose a time.');
+      return;
+    }
+    date.setHours(hours, minutes, 0, 0);
+    if (date.getTime() <= Date.now()) {
+      setPlanError(i18n.language.startsWith('zh') ? '请选择未来的时间。' : 'Choose a future time.');
+      return;
+    }
+    setPlanError('');
+    handleScheduleSelect(date, false);
+    setScheduled(true);
+    setScheduledAt(date);
+  };
 
   useEffect(() => {
     // Desktop has room in the right-hand column: show the full ingredient list.
@@ -589,17 +620,125 @@ export function RecipeDetailScreen() {
               </TouchableOpacity>
             </View>
 
-            {desktop && <View style={{flexDirection:'row',gap:12,flexWrap:'wrap',alignItems:'center',marginBottom:18}}>
-              <input aria-label="Meal date and time" type="datetime-local" value={mealTime}
-                style={{padding:12,borderRadius:12,border:'1px solid #cbd5ca',fontSize:16,color:'#204938'}}
-                onChange={event=>{setMealTime(event.target.value);setScheduled(false)}}/>
-              <button disabled={!mealTime || scheduled || !(Date.parse(mealTime)>Date.now())}
-                style={{background:mealTime && Date.parse(mealTime)>Date.now()?'#204938':'#66786c',color:'white',padding:'14px 22px',border:0,borderRadius:24,cursor:'pointer'}}
-                onClick={()=>{handleScheduleSelect(new Date(mealTime),false);setScheduled(true)}}>
-                {scheduled?'Added to plan ✓':'Schedule'}
-              </button>
-              {mealTime && !scheduled && Date.parse(mealTime)<=Date.now() && <Text>Choose a future time.</Text>}
-            </View>}
+            {desktop && (
+              <View style={{ marginBottom: 22, padding: 18, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1, borderStyle: 'solid', borderColor: '#e2e7da', gap: 14 }}>
+                {scheduled && scheduledAt ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+                    <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#e3f1e4', alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ color: '#216a45', fontSize: 18, fontWeight: '700' }}>✓</Text>
+                    </View>
+                    <View style={{ flex: 1, minWidth: 190 }}>
+                      <Text style={{ fontFamily: 'Georgia, serif', fontSize: 20, color: '#183e30' }}>
+                        {i18n.language.startsWith('zh') ? '已加入周计划' : 'Added to your week plan'}
+                      </Text>
+                      <Text style={{ color: '#5d7263', fontSize: 13, marginTop: 2 }}>
+                        {formatScheduledTimeShort(scheduledAt)}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      onPress={() => navigation.navigate('MainTabs', { screen: 'Planner' } as never)}
+                      style={{ paddingHorizontal: 16, minHeight: 40, borderRadius: 20, backgroundColor: '#204938', justifyContent: 'center', alignItems: 'center' }}
+                    >
+                      <Text style={{ color: '#fffdf5', fontWeight: '600', fontSize: 13 }}>
+                        {i18n.language.startsWith('zh') ? '查看周计划 →' : 'View week plan →'}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      onPress={() => { setScheduled(false); setScheduledAt(null); }}
+                      style={{ paddingHorizontal: 14, minHeight: 40, borderRadius: 20, backgroundColor: '#eef1e7', justifyContent: 'center', alignItems: 'center' }}
+                    >
+                      <Text style={{ color: '#204938', fontWeight: '600', fontSize: 13 }}>
+                        {i18n.language.startsWith('zh') ? '再安排一次' : 'Plan another'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <>
+                    <View style={{ gap: 4 }}>
+                      <Text style={{ fontFamily: 'Georgia, serif', fontSize: 22, color: '#183e30' }}>
+                        {i18n.language.startsWith('zh') ? '安排这顿饭' : 'Plan this meal'}
+                      </Text>
+                      <Text style={{ color: '#67796a', fontSize: 13, lineHeight: 19 }}>
+                        {i18n.language.startsWith('zh') ? '选择日期和时间，它会出现在你的周计划里。' : 'Pick a day and time — it will appear in your week plan.'}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {planDays.map((date, index) => {
+                        const active = planDayOffset === index;
+                        const label = index === 0
+                          ? (i18n.language.startsWith('zh') ? '今天' : 'Today')
+                          : index === 1
+                            ? (i18n.language.startsWith('zh') ? '明天' : 'Tomorrow')
+                            : date.toLocaleDateString(i18n.language.startsWith('zh') ? 'zh-CN' : 'en-NZ', { weekday: 'short' });
+                        return (
+                          <button
+                            key={index}
+                            type="button"
+                            aria-pressed={active}
+                            aria-label={date.toLocaleDateString(i18n.language.startsWith('zh') ? 'zh-CN' : 'en-NZ', { weekday: 'long', month: 'short', day: 'numeric' })}
+                            onClick={() => { setPlanDayOffset(index); setPlanError(''); }}
+                            style={{
+                              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
+                              minWidth: 62, padding: '9px 6px', borderRadius: 14,
+                              border: active ? '1px solid #204938' : '1px solid #dde4d8',
+                              background: active ? '#204938' : '#faf9f4',
+                              color: active ? '#fffdf5' : '#204938',
+                              cursor: 'pointer', font: 'inherit',
+                            }}
+                          >
+                            <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.6, opacity: 0.75 }}>{label}</span>
+                            <strong style={{ fontFamily: 'Georgia, serif', fontSize: 18, fontWeight: 500, lineHeight: '22px' }}>{date.getDate()}</strong>
+                            <span style={{ fontSize: 10, opacity: 0.7 }}>{date.toLocaleDateString(i18n.language.startsWith('zh') ? 'zh-CN' : 'en-NZ', { month: 'short' })}</span>
+                          </button>
+                        );
+                      })}
+                    </View>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                      {planPresets.map((preset) => {
+                        const active = planTime === preset.time;
+                        return (
+                          <button
+                            key={preset.time}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => { setPlanTime(preset.time); setPlanError(''); }}
+                            style={{
+                              padding: '7px 13px', borderRadius: 999,
+                              border: active ? '1px solid #204938' : '1px solid #dde4d8',
+                              background: active ? '#eef1e7' : '#fff',
+                              color: '#204938', cursor: 'pointer', font: 'inherit', fontSize: 12, fontWeight: 600,
+                            }}
+                          >
+                            {preset.label} · {preset.time}
+                          </button>
+                        );
+                      })}
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 7, marginLeft: 'auto', color: '#5d7263', fontSize: 12 }}>
+                        {i18n.language.startsWith('zh') ? '自定义' : 'Custom'}
+                        <input
+                          aria-label={i18n.language.startsWith('zh') ? '自定义时间' : 'Custom time'}
+                          type="time"
+                          value={planTime}
+                          onChange={(event) => { setPlanTime(event.target.value); setPlanError(''); }}
+                          style={{ padding: '7px 10px', borderRadius: 10, border: '1px solid #dde4d8', background: '#faf9f4', color: '#204938', font: 'inherit', fontSize: 13 }}
+                        />
+                      </label>
+                    </View>
+                    {planError ? <Text style={{ color: '#a14d3b', fontSize: 12 }}>{planError}</Text> : null}
+                    <button
+                      type="button"
+                      onClick={handleDesktopSchedule}
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, borderRadius: 24, border: 0, background: '#204938', color: '#fffdf5', font: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      <CalendarPlus size={18} color="#fffdf5" weight="fill" />
+                      {i18n.language.startsWith('zh') ? '加入周计划' : 'Schedule'}
+                    </button>
+                  </>
+                )}
+              </View>
+            )}
             {detailsReady ? (
               <>
                 <View style={styles.sectionHeader}>
