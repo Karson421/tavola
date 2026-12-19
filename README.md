@@ -1,13 +1,28 @@
-# Tavöla Showcase
+# Tavöla
 
-Tavöla (repository name Larder) is a mobile and web recipe and meal-planning application created by a university consulting team. The project combines an Expo React Native client with an ASP.NET Core API.
+[Live demo](https://tavola-20-89-97-249.sslip.io/) · [Case study](https://karson421.github.io/karson-portfolio/work/larder/) · [Portfolio](https://karson421.github.io/karson-portfolio/)
+
+Turn a fridge photo into a recipe, plan meals for the week and track what you need to buy.
+
+**React Native · Expo · TypeScript · ASP.NET Core 10 · PostgreSQL**
+
+[![Tavöla interface](https://karson421.github.io/karson-portfolio/assets/tavola.jpg)](https://tavola-20-89-97-249.sslip.io/)
+
+## Try it
+
+Choose **Skip**, open a recipe and schedule it. Check the weekly plan, then mark an item as bought in the shopping list.
+
+## Explore the code
+
+- [Frontend — StepPlaybackScreen.web.tsx](frontend/src/screens/StepPlaybackScreen.web.tsx)
+- [Backend — KitchenDemo.cs](backend/KitchenDemo.cs)
 
 ## Project source and attribution
 
 - Source project: `CS778-LY-2025-Consulting-Challenge/Overcooked`, a private team repository.
 - This is a separate showcase copy with a new Git history. The source repository is unchanged.
 - This was a team project. This repository does not claim that Karson built the entire app alone.
-- Draft contribution areas in the project notes include mobile language selection, parts of the backend multilingual content query and fallback, and account-profile integration. Karson will confirm the final scope before this copy is made public.
+- The project notes provisionally attribute the following work to Karson — mobile language selection, parts of the backend multilingual content query and fallback, and account-profile integration.
 - No teammate names or contact details are reproduced here.
 
 ## Technology
