@@ -24,6 +24,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SymbolView } from 'expo-symbols';
+import { ChevronLeft } from 'lucide-react-native';
 import { Play, CalendarPlus, Sparkle, Clock, Fire, Star, Plus, CaretDown, ShoppingCart, Heart } from 'phosphor-react-native';
 import { Colors, Spacing, BorderRadius, Typography } from '../constants';
 import { BlurScreenWrapper } from '../components/BlurScreenWrapper';
@@ -491,6 +492,7 @@ export function RecipeDetailScreen() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <BlurScreenWrapper
         title=""
+        hideHeader={desktop}
         showBackButton
         backButtonColor={Colors.text}
         headerRight={
@@ -515,6 +517,37 @@ export function RecipeDetailScreen() {
           </TouchableOpacity>
         }
       >
+        {desktop && (
+          <View style={{ position: 'absolute', top: 18, left: inset, right: inset, zIndex: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                onPress={() => navigation.goBack()}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 2, height: 40, paddingLeft: 8, paddingRight: 14, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1, borderStyle: 'solid', borderColor: '#dfe6da' }}
+              >
+                <ChevronLeft size={18} color="#204938" />
+                <Text style={{ color: '#204938', fontSize: 13, fontWeight: '600' }}>{i18n.language.startsWith('zh') ? '返回' : 'Back'}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate('MainTabs', { screen: 'Discover' } as never)}>
+                <Text style={{ fontFamily: 'Georgia, serif', fontSize: 22, color: '#183e30', letterSpacing: -0.3 }}>Tavöla</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={isFavorite ? (i18n.language.startsWith('zh') ? '取消收藏' : 'Remove from saved') : (i18n.language.startsWith('zh') ? '收藏食谱' : 'Save recipe')}
+              onPress={handleToggleFavorite}
+              disabled={favoriteLoading}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 7, height: 40, paddingHorizontal: 15, borderRadius: 20, backgroundColor: isFavorite ? '#fff1f1' : '#fff', borderWidth: 1, borderStyle: 'solid', borderColor: isFavorite ? '#f2c9cb' : '#dfe6da' }}
+            >
+              <Heart size={17} color={isFavorite ? '#d64545' : '#204938'} weight={isFavorite ? 'fill' : 'regular'} />
+              <Text style={{ color: isFavorite ? '#b23a3a' : '#204938', fontSize: 13, fontWeight: '600' }}>
+                {isFavorite ? (i18n.language.startsWith('zh') ? '已收藏' : 'Saved') : (i18n.language.startsWith('zh') ? '收藏' : 'Save')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Fixed Hero Section */}
         <View style={[styles.heroContainer, desktop ? {right:undefined,top:96,left:inset,width:photoWidth,height:Math.min(photoWidth*1.05,Math.max(320,viewport.height-132)),borderRadius:20,overflow:'hidden'} : {height:viewport.height/2}]}>
           <RecipeImage

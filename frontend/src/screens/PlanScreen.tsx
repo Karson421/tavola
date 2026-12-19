@@ -11,6 +11,7 @@ import {
   Image,
   StyleSheet,
   Platform,
+  useWindowDimensions,
   Animated as RNAnimated,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -107,6 +108,8 @@ type ViewMode = 'upcoming' | 'past';
 export function PlanScreen() {
   const { t, i18n } = useTranslation();
   const desktop = useDesktop();
+  const viewport = useWindowDimensions();
+  const compact = desktop && viewport.width < 1320;
   const copy = useCopy();
   const navigation = useNavigation<NavigationProp>();
   const tabNavigation = useNavigation<BottomTabNavigationProp<RootTabParamList>>();
@@ -598,14 +601,14 @@ export function PlanScreen() {
       ...unscheduled.map((item) => ({ key: `queue-${item.recipe.id}-${item.addedAt}`, recipe: item.recipe, existing: item })),
       ...browseCandidates.map((recipe) => ({ key: `browse-${recipe.id}`, recipe })),
     ];
-    const renderDayChoices = (pickerKey: string, recipe: Recipe, existing?: QueueItem) => {
+    const renderDayChoices = (pickerKey: string, recipe: Recipe, existing?: QueueItem, inColumn = false) => {
       if (openDayPicker !== pickerKey) return null;
-      return h(
+      const chips = h(
         'div',
         {
           role: 'group',
           'aria-label': `${copy('Choose a day for', '选择日期：')} ${recipe.title}`,
-          style: { display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 5, marginTop: 2 },
+          style: { display: 'grid', gridTemplateColumns: inColumn ? 'repeat(2, minmax(0, 1fr))' : 'repeat(7, minmax(0, 1fr))', gap: inColumn ? 3 : 4 },
         },
         ...days.map((date, index) => {
           const isTodayCell = sameDay(today.getTime(), date);
@@ -627,8 +630,8 @@ export function PlanScreen() {
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: 2,
-                padding: '7px 2px',
-                borderRadius: 10,
+                padding: inColumn ? '5px 2px' : '7px 2px',
+                borderRadius: inColumn ? 8 : 10,
                 border: isSelected ? '1px solid #204938' : '1px solid #dde4d8',
                 background: isSelected ? '#204938' : isTodayCell ? '#f1f4ea' : '#fff',
                 color: isSelected ? '#fffdf5' : '#204938',
@@ -638,11 +641,44 @@ export function PlanScreen() {
                 font: 'inherit',
               },
             },
-            h('span', { style: { textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 9, opacity: 0.7 } }, date.toLocaleDateString(locale, { weekday: 'short' })),
-            h('strong', { style: { fontFamily: 'Georgia, serif', fontSize: 15, fontWeight: 500 } }, String(date.getDate())),
-            h('span', { style: { fontSize: 9, opacity: 0.65 } }, isTodayCell ? copy('Today', '今天') : date.toLocaleDateString(locale, { month: 'short' }))
+            h('span', { style: { textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 8.5, opacity: 0.7 } }, date.toLocaleDateString(locale, { weekday: 'short' })),
+            h('strong', { style: { fontFamily: 'Georgia, serif', fontSize: inColumn ? 13 : 15, fontWeight: 500, lineHeight: '16px' } }, String(date.getDate())),
+            inColumn
+              ? null
+              : h('span', { style: { fontSize: 9, opacity: 0.65 } }, isTodayCell ? copy('Today', '今天') : date.toLocaleDateString(locale, { month: 'short' }))
           );
         })
+      );
+      return h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', gap: 5 } },
+        chips,
+        existing
+          ? h(
+              'button',
+              {
+                type: 'button',
+                onClick: (event: any) => {
+                  event.stopPropagation();
+                  unscheduleMeal(existing);
+                  setOpenDayPicker(null);
+                },
+                style: {
+                  width: '100%',
+                  padding: '5px 8px',
+                  borderRadius: 8,
+                  border: '1px solid #eadbd3',
+                  background: '#fff9f5',
+                  color: '#8a422c',
+                  fontFamily: 'inherit',
+                  fontSize: 11,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                },
+              },
+              copy('Move to unscheduled', '移到待安排')
+            )
+          : null
       );
     };
     const shortDay = (date: Date) => date.toLocaleDateString(locale, { weekday: 'short', month: 'numeric', day: 'numeric' });
@@ -745,21 +781,23 @@ export function PlanScreen() {
     };
 
     const smallSelectStyle: React.CSSProperties = {
-      fontSize: 12,
-      padding: '6px 10px',
-      borderRadius: 10,
+      fontSize: 10,
+      fontWeight: 600,
+      padding: '4px 5px',
+      borderRadius: 7,
       border: '1px solid #d5ddcf',
       background: '#fff',
       color: '#204938',
-      font: 'inherit',
+      fontFamily: 'inherit',
       cursor: 'pointer',
+      whiteSpace: 'nowrap',
     };
 
     return (
-      <View style={desk.page}>
-        <View style={desk.inner}>
+      <View style={[desk.page, { paddingHorizontal: compact ? 22 : 36, paddingVertical: compact ? 18 : 26 }]}>
+        <View style={[desk.inner, { gap: compact ? 14 : 18 }]}>
           <View style={[desk.row, { flexWrap: 'wrap' }]}>
-            <Text style={[desk.title, { flexGrow: 1 }]}>{copy('Week plan', '周计划')}</Text>
+            <Text style={[desk.title, { flexGrow: 1, fontSize: compact ? 34 : 40 }]}>{copy('Week plan', '周计划')}</Text>
             {undoState && (
               <>
                 <Text numberOfLines={1} style={[desk.text, { fontSize: 13, maxWidth: 280 }]}>{undoState.label}</Text>
@@ -777,20 +815,20 @@ export function PlanScreen() {
               }}
             />
           </View>
-          <Text style={[desk.text, { fontSize: 14 }]}>
+          <Text style={[desk.text, { fontSize: 13, lineHeight: 19 }]}>
             {copy(
-              'Drag a recipe onto a day, or pick a date from the menu. You can undo the last change.',
-              '把食谱拖到某一天，或用菜单选择日期；最近一次改动可以撤销。'
+              'Pick a recipe from the library, drag it onto a day or choose a date. Past meals are marked as done.',
+              '从左侧食谱库挑选，拖到某一天或点选日期；已过时间的餐会标记为已完成。'
             )}
           </Text>
 
-          <View style={{ flex: 1, minHeight: 0, flexDirection: 'row', gap: 18 }}>
-            <View style={{ width: 272, gap: 10, minHeight: 0 }}>
+          <View style={{ flex: 1, minHeight: 0, minWidth: 0, flexDirection: 'row', gap: compact ? 14 : 18 }}>
+            <View style={{ width: compact ? 230 : 248, flexShrink: 0, gap: 8, minHeight: 0, minWidth: 0 }}>
               <View style={[desk.row, { justifyContent: 'space-between', alignItems: 'baseline' }]}>
-                <Text style={{ fontFamily: 'Georgia, serif', fontSize: 24, color: '#183e30' }}>
+                <Text style={{ fontFamily: 'Georgia, serif', fontSize: compact ? 21 : 23, color: '#183e30' }}>
                   {copy('Recipes to plan', '选择食谱')}
                 </Text>
-                <Text style={{ color: '#6a7c6c', fontSize: 13 }}>{candidates.length}</Text>
+                <Text style={{ color: '#6a7c6c', fontSize: 12 }}>{candidates.length}</Text>
               </View>
               <Text style={{ color: '#6a7c6c', fontSize: 12, lineHeight: 17 }}>
                 {copy('Pull from your recipe library, or drag a card onto a day.', '从食谱库挑选，或把卡片拖到某一天。')}
@@ -804,17 +842,17 @@ export function PlanScreen() {
                 style: {
                   width: '100%',
                   boxSizing: 'border-box',
-                  padding: '10px 12px',
-                  borderRadius: 12,
+                  padding: '9px 11px',
+                  borderRadius: 11,
                   border: '1px solid #dde4d8',
                   background: '#fff',
                   color: '#204938',
-                  font: 'inherit',
-                  fontSize: 13,
+                  fontFamily: 'inherit',
+                  fontSize: 12.5,
                   outline: 'none',
                 },
               })}
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 24 }}>
+              <ScrollView style={{ flex: 1, minWidth: 0 }} contentContainerStyle={{ gap: 8, paddingBottom: 20 }}>
                 {libraryLoading && !candidates.length && (
                   <Text style={[desk.text, { fontSize: 13 }]}>{copy('Loading your recipes…', '正在加载食谱…')}</Text>
                 )}
@@ -841,12 +879,14 @@ export function PlanScreen() {
                         startDrag(event, { recipeId: candidate.recipe.id, addedAt: candidate.existing?.addedAt }),
                       style: {
                         background: '#fff',
-                        borderRadius: 14,
-                        padding: 12,
+                        borderRadius: 12,
+                        padding: 10,
                         boxSizing: 'border-box',
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: 8,
+                        gap: 6,
+                        minWidth: 0,
+                        overflow: 'hidden',
                         border: '1px solid #e6eadf',
                         cursor: 'grab',
                       },
@@ -858,9 +898,9 @@ export function PlanScreen() {
                         'div',
                         {
                           style: {
-                            width: 46,
-                            height: 46,
-                            borderRadius: 10,
+                            width: 40,
+                            height: 40,
+                            borderRadius: 9,
                             overflow: 'hidden',
                             background: '#e7eadf',
                             display: 'flex',
@@ -884,8 +924,8 @@ export function PlanScreen() {
                             style: {
                               fontWeight: 600,
                               color: '#203e31',
-                              fontSize: 14,
-                              lineHeight: '19px',
+                              fontSize: 12.5,
+                              lineHeight: '17px',
                               overflowWrap: 'anywhere',
                             },
                           },
@@ -893,7 +933,7 @@ export function PlanScreen() {
                         ),
                         h(
                           'div',
-                          { style: { fontSize: 12, color: '#6a7c6c' } },
+                          { style: { fontSize: 11, color: '#6a7c6c' } },
                           `${formatRecipeTime((candidate.recipe.prepTime || 0) + (candidate.recipe.cookTime || 0))}${
                             calories !== null ? ` · ${calories} kcal` : ''
                           }`
@@ -915,13 +955,13 @@ export function PlanScreen() {
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           gap: 8,
-                          padding: '7px 11px',
-                          borderRadius: 12,
+                          padding: '6px 9px',
+                          borderRadius: 10,
                           border: '1px solid #d9e2d4',
                           background: candidate.existing?.scheduledFor ? '#f1f4ea' : '#faf9f4',
                           color: '#204938',
-                          font: 'inherit',
-                          fontSize: 12,
+                          fontFamily: 'inherit',
+                          fontSize: 11.5,
                           fontWeight: 600,
                           cursor: 'pointer',
                         },
@@ -947,10 +987,10 @@ export function PlanScreen() {
                 minWidth: 0,
                 minHeight: 0,
                 flexDirection: 'row',
-                gap: 8,
+                gap: 6,
                 overflowX: 'auto',
                 overflowY: 'hidden',
-                paddingBottom: 6,
+                paddingBottom: 4,
               } as any}
             >
               {days.map((date, dayIndex) => {
@@ -971,15 +1011,16 @@ export function PlanScreen() {
                     onDrop: (event: any) => handleDropOnDay(event, date),
                     style: {
                       flex: 1,
-                      minWidth: 116,
+                      minWidth: 0,
                       minHeight: 0,
                       maxHeight: '100%',
                       boxSizing: 'border-box',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: 8,
-                      padding: 10,
-                      borderRadius: 16,
+                      gap: 6,
+                      padding: 8,
+                      borderRadius: 14,
+                      overflow: 'hidden',
                       background: dragOverDay === dayIndex ? '#e3eed8' : isToday ? '#eef0e6' : '#ffffff',
                       border: dragOverDay === dayIndex ? '2px solid #417550' : '1px solid #e5e8df',
                     },
@@ -989,12 +1030,12 @@ export function PlanScreen() {
                     { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } },
                     h(
                       'span',
-                      { style: { fontSize: 12, color: '#58695d', textTransform: 'uppercase', letterSpacing: 1 } },
+                      { style: { fontSize: 10.5, color: '#58695d', textTransform: 'uppercase', letterSpacing: 0.8 } },
                       date.toLocaleDateString(locale, { weekday: 'short' })
                     ),
                     h(
                       'span',
-                      { style: { fontFamily: 'Georgia, serif', fontSize: 22, color: '#183e30' } },
+                      { style: { fontFamily: 'Georgia, serif', fontSize: 18, color: '#183e30' } },
                       String(date.getDate())
                     )
                   ),
@@ -1007,8 +1048,8 @@ export function PlanScreen() {
                         overflowY: 'auto',
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: 8,
-                        paddingBottom: 4,
+                        gap: 6,
+                        paddingBottom: 2,
                       },
                     },
                     meals.length
@@ -1024,12 +1065,14 @@ export function PlanScreen() {
                                 startDrag(event, { recipeId: item.recipe.id, addedAt: item.addedAt }),
                               style: {
                                 background: isDone ? '#f1f4ec' : '#f5f7f0',
-                                borderRadius: 12,
-                                padding: 10,
+                                borderRadius: 10,
+                                padding: 8,
                                 boxSizing: 'border-box',
                                 display: 'flex',
                                 flexDirection: 'column',
-                                gap: 6,
+                                gap: 4,
+                                minWidth: 0,
+                                overflow: 'hidden',
                                 border: '1px solid #e1e7da',
                                 opacity: isDone ? 0.78 : 1,
                                 cursor: 'grab',
@@ -1039,11 +1082,15 @@ export function PlanScreen() {
                               'div',
                               {
                                 style: {
-                                  fontSize: 13,
+                                  fontSize: 11.5,
                                   fontWeight: 600,
                                   color: '#203e31',
-                                  lineHeight: '18px',
+                                  lineHeight: '15px',
                                   overflowWrap: 'anywhere',
+                                  display: '-webkit-box',
+                                  WebkitBoxOrient: 'vertical',
+                                  WebkitLineClamp: 3,
+                                  overflow: 'hidden',
                                   cursor: 'pointer',
                                   textDecoration: isDone ? 'line-through' : 'none',
                                 },
@@ -1057,7 +1104,7 @@ export function PlanScreen() {
                               { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 } },
                               h(
                                 'span',
-                                { style: { fontSize: 12, color: '#6a7c6c' } },
+                                { style: { fontSize: 10, color: '#6a7c6c', whiteSpace: 'nowrap' } },
                                 new Date(item.scheduledFor!).toLocaleTimeString(locale, {
                                   hour: '2-digit',
                                   minute: '2-digit',
@@ -1068,11 +1115,11 @@ export function PlanScreen() {
                                     'span',
                                     {
                                       style: {
-                                        fontSize: 9,
+                                        fontSize: 7.5,
                                         fontWeight: 700,
-                                        letterSpacing: 0.5,
+                                        letterSpacing: 0.3,
                                         textTransform: 'uppercase',
-                                        padding: '2px 7px',
+                                        padding: '2px 5px',
                                         borderRadius: 999,
                                         background: '#dfeee0',
                                         color: '#2c6b47',
@@ -1085,7 +1132,7 @@ export function PlanScreen() {
                             ),
                             h(
                               'div',
-                              { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                              { style: { display: 'flex', gap: 3, alignItems: 'center', flexWrap: 'nowrap' } },
                               h(
                                 'button',
                                 {
@@ -1095,7 +1142,7 @@ export function PlanScreen() {
                                     event.stopPropagation();
                                     setOpenDayPicker(openDayPicker === pickerKey ? null : pickerKey);
                                   },
-                                  style: smallSelectStyle,
+                                  style: { ...smallSelectStyle, flex: '1 1 0', minWidth: 0, padding: '4px 2px', textAlign: 'center' },
                                 },
                                 copy('Move', '改期')
                               ),
@@ -1103,34 +1150,8 @@ export function PlanScreen() {
                                 'button',
                                 {
                                   type: 'button',
-                                  onClick: (event: any) => {
-                                    event.stopPropagation();
-                                    unscheduleMeal(item);
-                                  },
-                                  style: smallSelectStyle,
-                                },
-                                copy('Unscheduled', '待安排')
-                              )
-                            ),
-                            renderDayChoices(pickerKey, item.recipe, item),
-                            h(
-                              'div',
-                              { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                              h(
-                                'button',
-                                {
-                                  type: 'button',
                                   onClick: () => handlePlayPress(item.recipe),
-                                  style: {
-                                    fontSize: 12,
-                                    fontWeight: 600,
-                                    padding: '5px 9px',
-                                    borderRadius: 12,
-                                    border: 0,
-                                    background: '#e9ede3',
-                                    color: '#204938',
-                                    cursor: 'pointer',
-                                  },
+                                  style: { ...smallSelectStyle, flex: '1 1 0', minWidth: 0, padding: '4px 2px', textAlign: 'center', background: '#e9ede3', border: 0 },
                                 },
                                 copy('Cook', '烹饪')
                               ),
@@ -1139,26 +1160,33 @@ export function PlanScreen() {
                                 {
                                   type: 'button',
                                   'aria-label': `${copy('Remove', '移除')} ${item.recipe.title}`,
+                                  title: copy('Remove', '移除'),
                                   onClick: () => removeMeal(item),
                                   style: {
-                                    fontSize: 12,
-                                    fontWeight: 600,
-                                    padding: '5px 9px',
-                                    borderRadius: 12,
+                                    flexShrink: 0,
+                                    width: 20,
+                                    height: 20,
+                                    padding: 0,
+                                    borderRadius: 10,
                                     border: 0,
                                     background: '#f4e6df',
                                     color: '#8a422c',
+                                    fontFamily: 'inherit',
+                                    fontSize: 12,
+                                    fontWeight: 700,
+                                    lineHeight: '16px',
                                     cursor: 'pointer',
                                   },
                                 },
-                                copy('Remove', '移除')
+                                '×'
                               )
-                            )
+                            ),
+                            renderDayChoices(pickerKey, item.recipe, item, true)
                           );
                         })
                       : h(
                           'div',
-                          { style: { fontSize: 12, color: '#8a9a8c', padding: '12px 2px', lineHeight: '17px' } },
+                          { style: { fontSize: 11, color: '#8a9a8c', padding: '10px 2px', lineHeight: '15px' } },
                           copy('Drop a recipe here', '把食谱拖到这里')
                         )
                   )
