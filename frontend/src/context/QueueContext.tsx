@@ -95,9 +95,10 @@ function buildQueueFromServer(
     const scheduledAt = parseServerTime(item.scheduledAt);
     if (scheduledAt === null) continue;
     const createdAt = parseServerTime(item.createdAt) ?? scheduledAt;
+    const existingLocal = queue.find((entry) => entry.scheduledId === item.id);
     next.push({
       recipe: {...recipe, id: DEV_MODE ? recipe.id : item.recipeId},
-      addedAt: createdAt,
+      addedAt: existingLocal?.addedAt ?? createdAt,
       scheduledFor: scheduledAt,
       scheduledId: item.id,
       ownerUserId: item.userId,
