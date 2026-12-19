@@ -22,7 +22,6 @@ import { useBlurTabBarHeight } from '../navigation/BlurTabBar';
 import { ClearGroceryBottomSheet } from '../components/ClearGroceryBottomSheet';
 import { useGrocery } from '../context/GroceryContext';
 import { getIngredientEmoji } from '../utils/ingredientEmoji';
-import { standardizeIngredientName } from '../utils/ingredientStandardizer';
 import {
   GROCERY_CATEGORY_ORDER,
   getGroceryCategoryLabel,
@@ -357,13 +356,9 @@ export function GroceryScreen() {
     // }
 
     items.forEach((item) => {
-      const standardizedName = standardizeIngredientName(item.name, true);
-      // 使用标准化名称的规范化 key 作为合并依据
-      // 这样即使原始名称不同（如 "double cream" 和 "sour cream"），只要标准化后是同一个食材，就能合并
-      // 如果标准化名称与原始名称相同，则使用原始名称的规范化 key
-      const mergeKey = standardizedName !== item.name
-        ? normalizeIngredientKey(standardizedName)
-        : normalizeIngredientKey(item.name);
+      // Keep the exact name the user added (or the recipe used). Normalize only for merging duplicates.
+      const displayName = item.name;
+      const mergeKey = normalizeIngredientKey(item.name);
 
       // 转换单位：cup/tsp/tbsp → ml，g 和 piece 保持不变
       const converted = item.quantity != null && item.unit
@@ -383,11 +378,6 @@ export function GroceryScreen() {
         // if (__DEV__) {
         //   console.log(`[合并] ✅ 找到重复项！合并 "${item.name}" (数量: ${converted.quantity} ${converted.unit || ''}) 到 "${existing.name}" (当前数量: ${existing.quantity} ${existing.unit || ''})`);
         // }
-
-        // 如果标准化名称更好（不是原始名称），更新显示名称
-        if (standardizedName !== item.name) {
-          existing.name = standardizedName;
-        }
 
         // 检查单位是否相同（使用转换后的单位）
         const sameUnit = existing.unit === converted.unit || (!existing.unit && !converted.unit);
@@ -459,8 +449,6 @@ export function GroceryScreen() {
         existing.originalIds.push(item.id);
       } else {
         // 创建新的合并项
-        // 优先使用标准化名称，如果没有标准化则使用原始名称
-        const displayName = standardizedName !== item.name ? standardizedName : item.name;
         // if (__DEV__) {
         //   console.log(`[合并] ➕ 创建新项: "${displayName}" (key: "${mergeKey}")`);
         // }

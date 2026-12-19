@@ -117,7 +117,7 @@ public class ShoppingItemsController : BaseController
         {
             try
             {
-                var ingredient = await _recipeRepository.FindOrCreateIngredientAsync(request.IngredientName);
+                var ingredient = await FindOrCreateDisplayIngredientAsync(request.IngredientName);
                 ingredientId = ingredient.Id;
             }
             catch (Exception ex)
@@ -194,7 +194,7 @@ public class ShoppingItemsController : BaseController
         {
             try
             {
-                var ingredient = await _recipeRepository.FindOrCreateIngredientAsync(request.IngredientName);
+                var ingredient = await FindOrCreateDisplayIngredientAsync(request.IngredientName);
                 shoppingItem.IngredientId = ingredient.Id;
             }
             catch (Exception ex)
@@ -276,6 +276,27 @@ public class ShoppingItemsController : BaseController
     /// 将ShoppingItem实体转换为ShoppingItemResponseDto
     /// 关键：将IngredientId转换为IngredientName（标准食材名称）
     /// </summary>
+    /// <summary>
+    /// 保留用户输入的显示名称创建购物清单食材，避免标准化后显示与输入不一致。
+    /// </summary>
+    private async Task<Ingredient> FindOrCreateDisplayIngredientAsync(string rawName)
+    {
+        var displayName = rawName.Trim();
+        var existing = await _db.Ingredients.FirstOrDefaultAsync(i => i.Name == displayName);
+        if (existing != null) return existing;
+
+        var ingredient = new Ingredient
+        {
+            Id = Guid.NewGuid(),
+            Name = displayName,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        _db.Ingredients.Add(ingredient);
+        await _db.SaveChangesAsync();
+        return ingredient;
+    }
+
     private static ShoppingItemResponseDto MapShoppingItem(ShoppingItem item)
     {
         return new ShoppingItemResponseDto
