@@ -1,12 +1,12 @@
 # Tavöla
 
-[Live demo](https://tavola-20-89-97-249.sslip.io/) · [Case study](https://karson421.github.io/karson-portfolio/work/larder/) · [Portfolio](https://karson421.github.io/karson-portfolio/)
+[Live demo](https://tavola-20-89-97-249.sslip.io/) · [Case study](https://karson421.github.io/portfolio/work/tavola/) · [Portfolio](https://karson421.github.io/portfolio/)
 
 Turn a fridge photo into a recipe, plan meals for the week and track what you need to buy.
 
 **React Native · Expo · TypeScript · ASP.NET Core 10 · PostgreSQL**
 
-[![Tavöla interface](https://karson421.github.io/karson-portfolio/assets/tavola.jpg)](https://tavola-20-89-97-249.sslip.io/)
+[![Tavöla interface](https://karson421.github.io/portfolio/assets/tavola.jpg)](https://tavola-20-89-97-249.sslip.io/)
 
 ## Try it
 
