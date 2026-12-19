@@ -450,6 +450,7 @@ export function AIModalScreen() {
   },[]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
+  const [inputFocused, setInputFocused] = useState(false);
   const [selectedImages, setSelectedImages] = useState<string[]>(initialImages || []);
   const autoSendTriggeredRef = useRef(false);
   const [inputHeight, setInputHeight] = useState(24);
@@ -707,7 +708,7 @@ IMPORTANT: Respond with a grocery JSON block containing ONLY the missing ingredi
   }, [autoSendPrompt, initialImages, contextRecipe, handleComparePantry]);
 
   const handleSend = useCallback(async () => {
-    if (!hasContent) return;
+    if (!hasContent || messages.some((message) => message.isThinking)) return;
 
     const userContent = inputText.trim();
     const currentImages = hasImages ? [...selectedImages] : [];
@@ -1214,7 +1215,7 @@ ${userContent || 'Tell me more about this recipe.'}`;
                 </TouchableOpacity> : <Text>{copy('Email Karson via his portfolio to request more usage.','请通过作品集里的邮箱联系 Karson 增加额度。')}</Text>}
               </View>}
               {!limited && ready===false && <Text style={{color:'#81532a',padding:10}}>{copy('Live AI is unavailable. Explore sample recipes or preview a photo.', 'AI 暂不可用，可体验示例食谱或预览照片。')}</Text>}
-              <View style={styles.inputContainer}>
+              <View style={[styles.inputContainer, inputFocused && styles.inputContainerFocused]}>
                 {/* Attached media row - recipe card and photos side by side */}
                 {(hasRecipe || hasImages) && (
                   <ScrollView
@@ -1257,13 +1258,24 @@ ${userContent || 'Tell me more about this recipe.'}`;
                 {/* Text Input - full width on top */}
                 <TextInput
                   ref={inputRef}
-                  style={styles.input}
+                  style={[styles.input, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
                   placeholder={desktop ? copy('What would you like to cook?', '今天想吃什么？') : t('ai.placeholder')}
-                  placeholderTextColor="#A0A0A5"
+                  placeholderTextColor="#9BA79D"
                   value={inputText}
                   onChangeText={setInputText}
                   multiline
                   textAlignVertical="top"
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  onKeyPress={(event: any) => {
+                    const native = event?.nativeEvent || {};
+                    if (Platform.OS === 'web' && native.key === 'Enter' && !native.shiftKey && !native.isComposing) {
+                      event.preventDefault?.();
+                      if (hasContent && ready !== false) {
+                        void handleSend();
+                      }
+                    }
+                  }}
                   onContentSizeChange={(e) => {
                     setInputHeight(e.nativeEvent.contentSize.height);
                   }}
@@ -1271,22 +1283,29 @@ ${userContent || 'Tell me more about this recipe.'}`;
 
                 {/* Bottom row: camera left, send right */}
                 <View style={styles.inputBottomRow}>
-                  <TouchableOpacity
-                    style={styles.addMediaBtn}
-                    onPress={handleCameraPress}
-                    activeOpacity={0.6}
-                  >
-                    {Platform.OS === 'ios' ? (
-                      <SymbolView
-                        name="camera"
-                        size={20}
-                        tintColor="#BCBDBD"
-                        weight="medium"
-                      />
-                    ) : (
-                      <Camera size={20} color="#BCBDBD" weight="bold" />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                    <TouchableOpacity
+                      style={styles.addMediaBtn}
+                      onPress={handleCameraPress}
+                      activeOpacity={0.6}
+                    >
+                      {Platform.OS === 'ios' ? (
+                        <SymbolView
+                          name="camera"
+                          size={20}
+                          tintColor="#5D7263"
+                          weight="medium"
+                        />
+                      ) : (
+                        <Camera size={19} color="#5D7263" weight="fill" />
+                      )}
+                    </TouchableOpacity>
+                    {desktop && (
+                      <Text style={{ fontSize: 11, color: '#95A297', flexShrink: 1 }} numberOfLines={1}>
+                        {copy('Enter to send · Shift+Enter for a new line', '回车发送 · Shift+回车换行')}
+                      </Text>
                     )}
-                  </TouchableOpacity>
+                  </View>
 
                   <TouchableOpacity
                     style={[styles.sendBtn, (!hasContent || ready===false) && styles.sendBtnDisabled]}
@@ -1295,9 +1314,9 @@ ${userContent || 'Tell me more about this recipe.'}`;
                     disabled={!hasContent || ready===false}
                   >
                     {Platform.OS === 'ios' ? (
-                      <SymbolView name="arrow.up" size={16} tintColor={hasContent ? "#FFF" : "#B4B5B5"} weight="semibold" />
+                      <SymbolView name="arrow.up" size={16} tintColor={hasContent ? "#FFF" : "#9EADA1"} weight="semibold" />
                     ) : (
-                      <PaperPlaneTilt size={16} color={hasContent ? "#FFF" : "#B4B5B5"} weight="fill" />
+                      <PaperPlaneTilt size={16} color={hasContent ? "#FFF" : "#9EADA1"} weight="fill" />
                     )}
                   </TouchableOpacity>
                 </View>
@@ -1593,44 +1612,60 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   inputContainer: {
-    backgroundColor: Colors.surface,
-    borderRadius: 20,
-    paddingTop: 12,
-    paddingBottom: 8,
-    paddingHorizontal: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: '#E2E7DA',
+    paddingTop: 14,
+    paddingBottom: 10,
+    paddingHorizontal: 14,
+    shadowColor: '#183E30',
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  inputContainerFocused: {
+    borderColor: '#204938',
+    shadowOpacity: 0.1,
   },
   input: {
-    fontSize: 16,
-    color: Colors.text,
-    paddingHorizontal: 4,
+    fontSize: 15,
+    color: '#183E30',
+    paddingHorizontal: 2,
     paddingTop: 0,
     paddingBottom: 0,
     marginBottom: 8,
     minHeight: 24,
     maxHeight: 100,
-    lineHeight: 20,
+    lineHeight: 22,
+    backgroundColor: 'transparent',
   },
   inputBottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
   },
   addMediaBtn: {
     width: 32,
     height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F3F6F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
   sendBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Colors.text,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#204938',
     alignItems: 'center',
     justifyContent: 'center',
   },
   sendBtnDisabled: {
-    backgroundColor: '#F2F2F7',
+    backgroundColor: '#EEF1E7',
   },
   // Recipe card styles
   recipeCardsGrid: {

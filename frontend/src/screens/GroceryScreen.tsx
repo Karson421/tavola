@@ -13,7 +13,7 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { SharedValue, useAnimatedStyle, runOnJS } from 'react-native-reanimated';
-import { Trash } from 'phosphor-react-native';
+import { Trash, Plus } from 'phosphor-react-native';
 import { SymbolView } from 'expo-symbols';
 import { useTranslation } from 'react-i18next';
 import { Colors, Spacing, BorderRadius, Typography } from '../constants';
@@ -286,6 +286,7 @@ export function GroceryScreen() {
   const headerHeight = useBlurHeaderHeight();
   const tabBarHeight = useBlurTabBarHeight();
   const [draft,setDraft]=useState('');
+  const [inputFocused,setInputFocused]=useState(false);
   const [hideDone,setHideDone]=useState(false);
   const { items, addToGrocery, toggleItem, removeFromGrocery, clearGrocery, refreshItems, isLoading } = useGrocery();
   const [isClearSheetVisible, setIsClearSheetVisible] = useState(false);
@@ -751,9 +752,35 @@ export function GroceryScreen() {
       <View style={{height:5,borderRadius:4,backgroundColor:'#e5e8df',overflow:'hidden'}}>
         <View style={{backgroundColor:'#417550',height:5,width:mergedItems.length ? (100*purchased/mergedItems.length+'%') as `${number}%` : 0}}/>
       </View>
-      <View style={[desk.row,{padding:8,borderWidth:1,borderColor:'#dce2d6',backgroundColor:'white',borderRadius:16}]}>
-        <TextInput placeholder={copy('Add an ingredient','添加食材')} placeholderTextColor="#657467" style={[desk.text,{flex:1,padding:12}]} value={draft} onChangeText={setDraft} onSubmitEditing={submit}/>
-        <Action selected label={copy('Add','添加')} onPress={submit}/>
+      <View style={{flexDirection:'row',alignItems:'center',gap:8,paddingLeft:16,paddingRight:6,paddingVertical:6,borderWidth:1,borderStyle:'solid',borderColor:inputFocused?'#204938':'#dde4d8',backgroundColor:'#fff',borderRadius:24,shadowColor:'#183e30',shadowOpacity:inputFocused?0.1:0.05,shadowRadius:14,shadowOffset:{width:0,height:4},elevation:2}}>
+        <Plus size={18} color={inputFocused?'#204938':'#7a8c7d'} weight="bold"/>
+        <TextInput
+          placeholder={copy('Add an ingredient — press Enter to add','添加食材，按回车快速加入')}
+          placeholderTextColor="#8c9b8e"
+          style={[desk.text,{flex:1,minWidth:0,fontSize:15,color:'#183e30',backgroundColor:'transparent',borderWidth:0,paddingVertical:10,paddingHorizontal:0},Platform.OS==='web'?({outlineStyle:'none'} as any):null]}
+          value={draft}
+          onChangeText={setDraft}
+          onFocus={()=>setInputFocused(true)}
+          onBlur={()=>setInputFocused(false)}
+          returnKeyType="done"
+          onKeyPress={(event:any)=>{
+            const native=event?.nativeEvent||{};
+            if(Platform.OS==='web'&&native.key==='Enter'&&!native.isComposing){
+              event.preventDefault?.();
+              submit();
+            }
+          }}
+        />
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={copy('Add ingredient','加入购物清单')}
+          onPress={submit}
+          disabled={!draft.trim()}
+          activeOpacity={0.8}
+          style={{flexDirection:'row',alignItems:'center',gap:5,height:38,paddingHorizontal:16,borderRadius:19,backgroundColor:draft.trim()?'#204938':'#dfe6da'}}
+        >
+          <Text style={{color:draft.trim()?'#fffdf5':'#8c9b8e',fontWeight:'700',fontSize:13}}>{copy('Add','添加')}</Text>
+        </TouchableOpacity>
       </View>
       {mergedItems.length>0 && <View style={desk.row}>
         <Text style={[desk.text,{flex:1}]}>{copy('To buy','待购买')} · {left.length}</Text>
