@@ -11,8 +11,7 @@ import {
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Reanimated, { SharedValue, useAnimatedStyle, runOnJS } from 'react-native-reanimated';
+import Reanimated, { SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import { Trash, Plus } from 'phosphor-react-native';
 import { SymbolView } from 'expo-symbols';
 import { useTranslation } from 'react-i18next';
@@ -569,11 +568,6 @@ export function GroceryScreen() {
     const emoji = getIngredientEmoji(item.name);
     const isLast = index === mergedItems.length - 1;
 
-    const tapGesture = Gesture.Tap()
-      .onEnd(() => {
-        runOnJS(handleItemPress)(item);
-      });
-
     // 格式化数量显示
     let quantityText: string | undefined;
     if (item.hasMultipleUnits && item.unitGroups.length > 0) {
@@ -629,8 +623,11 @@ export function GroceryScreen() {
         friction={2}
         rightThreshold={40}
       >
-        <GestureDetector gesture={tapGesture}>
-          <Reanimated.View style={styles.itemRow}>
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => handleItemPress(item)}
+          style={styles.itemRow}
+        >
             <View style={styles.itemContent}>
               <View style={styles.emojiContainer}>
                 <Text style={styles.itemEmoji}>{emoji || '🥣'}</Text>
@@ -666,8 +663,7 @@ export function GroceryScreen() {
               </View>
             </View>
             {!isLast && <View style={styles.divider} />}
-          </Reanimated.View>
-        </GestureDetector>
+        </TouchableOpacity>
       </ReanimatedSwipeable>
     );
   };
