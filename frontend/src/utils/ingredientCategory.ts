@@ -21,7 +21,7 @@ export const GROCERY_CATEGORY_ORDER: GroceryCategoryKey[] = [
 
 const CATEGORY_LABELS: Record<GroceryCategoryKey, { en: string; zh: string }> = {
   produce: { en: 'Produce', zh: '蔬果' },
-  meatSeafood: { en: 'Meat & Seafood', zh: '肉蛋海鲜' },
+  meatSeafood: { en: 'Meat & Seafood', zh: '肉类与海鲜' },
   dairyEggs: { en: 'Dairy & Eggs', zh: '乳制品与蛋' },
   bakeryGrains: { en: 'Bakery & Grains', zh: '烘焙与主食' },
   pantrySpices: { en: 'Pantry & Spices', zh: '干货与调味' },
@@ -74,19 +74,26 @@ const KEYWORDS: Record<Exclude<GroceryCategoryKey, 'other'>, string[]> = {
   ],
 };
 
-export function getIngredientCategory(name: string): GroceryCategoryKey {
-  const normalized = name.toLowerCase().trim();
-  if (!normalized) return 'other';
+// Match English words and common plurals, but allow Chinese compounds without spaces.
+function keywordPattern(word: string): string {
+  if (!/^[a-z ]+$/.test(word)) return word;
+  const forms = word.endsWith('y')
+    ? word.slice(0, -1) + '(?:y|ies|ys)'
+    : word + '(?:es|s)?';
+  return '\\b' + forms + '\\b';
+}
 
-  // "frozen" and drinks are checked first because e.g. "frozen peas" is frozen, not produce.
-  for (const key of ['frozen', 'drinks', 'produce', 'meatSeafood', 'dairyEggs', 'bakeryGrains', 'pantrySpices'] as const) {
-    if (KEYWORDS[key].some((keyword) => normalized.includes(keyword))) {
-      // Avoid false positives: "coconut milk" is pantry, "butter chicken" stays meat.
-      if (key === 'drinks' && /\b(coconut milk|almond milk|soy milk|butter ?milk)\b/.test(normalized)) {
-        return 'pantrySpices';
-      }
-      return key;
+const rules = (['frozen', 'drinks', 'produce', 'meatSeafood', 'dairyEggs', 'bakeryGrains', 'pantrySpices'] as const)
+  .map((key) => ({ key, pattern: new RegExp(KEYWORDS[key].map(keywordPattern).join('|')) }));
+
+export function getIngredientCategory(name: string): GroceryCategoryKey {
+  const normalized = name.toLowerCase().trim().replace(/\s+/g, ' ');
+  for (const { key, pattern } of rules) {
+    if (key === 'produce') {
+      if (/\b(black pepper|tomato paste|tomato sauce|garlic powder|onion powder|coconut milk|soy milk|almond milk)\b|番茄酱|土豆淀粉/.test(normalized)) return 'pantrySpices';
+      if (/牛奶|羊奶|鸡蛋|鸭蛋|鹌鹑蛋/.test(normalized)) return 'dairyEggs';
     }
+    if (pattern.test(normalized)) return key;
   }
   return 'other';
 }
