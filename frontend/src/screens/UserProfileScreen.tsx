@@ -48,6 +48,10 @@ import { fetchProfileFromBackend, type ProfileData } from '../services/profileSe
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type PhosphorIcon = React.ComponentType<IconProps>;
 
+// Keys holding per-user local data that must not survive sign-out.
+const USER_SCOPED_STORAGE_PATTERN =
+  /^(grocery[.]|mealPlan[.]|localFavorites$|localAIRecipes$|recently(Viewed|Cooked)RecipesLocal$|dietary_preferences$|cookingProgress|stepPlayback[.]progress[.]|recipeIdMapping$|recentRecipeSyncQueueV1$|grocerySyncQueueV1$|discoverRecipes|editorPick)/;
+
 // Skeleton component
 function Skeleton({ width, height, borderRadius = 4, style }: {
   width: number | string;
@@ -168,8 +172,8 @@ export function UserProfileScreen() {
       .catch(()=>{if(!controller.signal.aborted)setCatalogue(null)});
     return ()=>controller.abort();
   },[desktop]));
-  const {queue}=useQueue();
-  const {items}=useGrocery();
+  const {queue, clearQueue}=useQueue();
+  const {items, refreshItems}=useGrocery();
   const headerHeight = useBlurHeaderHeight();
   const tabBarHeight = useBlurTabBarHeight();
   const insets = useSafeAreaInsets();
@@ -279,13 +283,25 @@ export function UserProfileScreen() {
   const handleConfirmSignOut = useCallback(async () => {
     setIsSignOutSheetVisible(false);
     try {
-      await AsyncStorage.multiRemove(['mealPlan.queue', 'mealPlan.scheduledDeletes']);
+      // Remove every user-scoped local key so the next session starts clean.
+      const keys = await AsyncStorage.getAllKeys();
+      const userKeys = keys.filter((key) => USER_SCOPED_STORAGE_PATTERN.test(key));
+      if (userKeys.length > 0) {
+        await AsyncStorage.multiRemove(userKeys);
+      }
+      // Providers are mounted above the navigator, so reset their in-memory state too.
+      clearQueue();
       clearSession();
+      try {
+        await refreshItems();
+      } catch {
+        // Guest grocery refresh is best-effort; storage is already cleared.
+      }
       navigation.reset({ index: 0, routes: [{ name: 'GoogleLogin' }] });
     } catch (err) {
       console.error('登出失败:', err);
     }
-  }, [navigation]);
+  }, [navigation, clearQueue, refreshItems]);
 
   const handleCancelSignOut = useCallback(() => setIsSignOutSheetVisible(false), []);
 
@@ -414,7 +430,10 @@ export function UserProfileScreen() {
                     onPress={async () => {
                       if (!window.confirm('Clear your demo favorites, history, grocery list and meal plan? AI limits stay the same.')) return;
                       const keys = await AsyncStorage.getAllKeys();
-                      await AsyncStorage.multiRemove(keys.filter(key => /^(grocery[.]|mealPlan[.]|localFavorites$|localAIRecipes$|recently(Viewed|Cooked)RecipesLocal$|dietary_preferences$|cookingProgress)/.test(key)));
+                      const demoKeys = keys.filter(key => USER_SCOPED_STORAGE_PATTERN.test(key));
+                      if (demoKeys.length > 0) {
+                        await AsyncStorage.multiRemove(demoKeys);
+                      }
                       clearSession();
                       await enterDemoSession();
                       window.location.reload();

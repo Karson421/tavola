@@ -1,4 +1,4 @@
-import { buildApiUrl } from '../../config/api';
+import { buildApiUrlWithQuery } from '../../config/api';
 import { getAuthTokenAsync } from '../session';
 import { getApiLocale } from '../../i18n';
 import type { Recipe } from '../../types';
@@ -80,19 +80,13 @@ export async function getRecentlyViewedRecipes(
 ): Promise<Recipe[]> {
   const { limit, token, signal } = params;
   const effectiveToken = token || await getAuthTokenAsync();
-  const url = new URL(buildApiUrl(RECENTLY_VIEWED_RECIPES_ENDPOINT));
+  const url = buildApiUrlWithQuery(RECENTLY_VIEWED_RECIPES_ENDPOINT, {
+    limit: typeof limit === 'number' ? limit : undefined,
+    // 添加语言参数
+    locale: getApiLocale(),
+  });
 
-  if (typeof limit === 'number') {
-    url.searchParams.set('limit', String(limit));
-  }
-  
-  // 添加语言参数
-  const locale = getApiLocale();
-  if (locale) {
-    url.searchParams.set('locale', locale);
-  }
-
-  const response = await fetch(url.toString(), {
+  const response = await fetch(url, {
     method: 'GET',
     headers: buildHeaders(effectiveToken),
     signal,

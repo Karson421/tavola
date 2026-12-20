@@ -106,3 +106,25 @@ export const buildApiUrl = (endpoint: string): string => {
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint.slice(1) : endpoint;
   return `${API_BASE_URL}/${cleanEndpoint}`;
 };
+
+/**
+ * 构建带查询参数的 API URL
+ * 不使用 `new URL(relative)`，因为生产 Web 构建中 API_BASE_URL 可能为空字符串，
+ * 相对路径交给 `new URL` 会抛出 TypeError。这里统一用 URLSearchParams 拼接。
+ */
+export const buildApiUrlWithQuery = (
+  endpoint: string,
+  params: Record<string, string | number | null | undefined> = {}
+): string => {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') continue;
+    search.set(key, String(value));
+  }
+  const query = search.toString();
+  if (!query) {
+    return buildApiUrl(endpoint);
+  }
+  const base = buildApiUrl(endpoint);
+  return `${base}${base.includes('?') ? '&' : '?'}${query}`;
+};

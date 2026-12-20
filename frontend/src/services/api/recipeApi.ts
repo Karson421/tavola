@@ -3,7 +3,7 @@
  * 负责与后端 Recipe API 的通信
  */
 
-import { buildApiUrl, API_CONFIG } from '../../config/api';
+import { buildApiUrl, buildApiUrlWithQuery, API_CONFIG } from '../../config/api';
 import { getAuthToken, getAuthTokenAsync } from '../session';
 import { getApiLocale } from '../../i18n';
 import type { Recipe } from '../../types';
@@ -58,15 +58,13 @@ const clampDifficulty = (value?: number): Recipe['difficulty'] =>
 export const getRecipeById = async (id: string): Promise<Recipe> => {
   try {
     const endpoint = API_CONFIG.ENDPOINTS.RECIPES.GET_BY_ID(id);
-    const url = new URL(buildApiUrl(endpoint));
-    const locale = getApiLocale();
-    if (locale) {
-      url.searchParams.set('locale', locale);
-    }
+    const url = buildApiUrlWithQuery(endpoint, {
+      locale: getApiLocale(),
+    });
 
     const token = getAuthToken();
 
-    const response = await fetch(url.toString(), {
+    const response = await fetch(url, {
       method: 'GET',
       headers: {
         Accept: 'application/json',

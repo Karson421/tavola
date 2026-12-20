@@ -188,7 +188,7 @@ LIMIT @k;
         var recipes = await _context.Recipes
             .Include(r => r.RecipeIngredients).ThenInclude(ri => ri.Ingredient)
             .Include(r => r.Steps)
-            .Where(r => recipeIds.Contains(r.Id))
+            .Where(r => recipeIds.Contains(r.Id) && r.UserId == null)
             .ToListAsync(cancellationToken);
 
         var byId = recipes.ToDictionary(r => r.Id, r => r);
@@ -352,7 +352,8 @@ LIMIT @k;
                 .ToDictionary(x => x.id, x => x.index);
         }
 
-        IQueryable<Recipe> query = _context.Recipes;
+        // Only shared catalogue recipes (no owner) can be recommended.
+        IQueryable<Recipe> query = _context.Recipes.Where(r => r.UserId == null);
         query = query
             .Include(r => r.RecipeIngredients).ThenInclude(ri => ri.Ingredient)
             .Include(r => r.Steps);
@@ -426,7 +427,8 @@ LIMIT @k;
         IQueryable<Recipe> fallbackQuery = _context.Recipes
             .Include(r => r.RecipeIngredients).ThenInclude(ri => ri.Ingredient)
             .Include(r => r.Steps)
-            .Where(r => _context.RecipeRecommendationsSent.Any(rr => rr.UserId == userId && rr.RecipeId == r.Id));
+            .Where(r => r.UserId == null &&
+                _context.RecipeRecommendationsSent.Any(rr => rr.UserId == userId && rr.RecipeId == r.Id));
 
         if (!isWeekend)
         {
@@ -496,7 +498,8 @@ LIMIT @k;
                 .ToDictionary(x => x.id, x => x.index);
         }
 
-        IQueryable<Recipe> query = _context.Recipes;
+        // Only shared catalogue recipes (no owner) can be recommended.
+        IQueryable<Recipe> query = _context.Recipes.Where(r => r.UserId == null);
         query = query
             .Include(r => r.RecipeIngredients).ThenInclude(ri => ri.Ingredient)
             .Include(r => r.Steps);
@@ -563,6 +566,7 @@ LIMIT @k;
         IQueryable<Recipe> fallbackQuery = _context.Recipes
             .Include(r => r.RecipeIngredients).ThenInclude(ri => ri.Ingredient)
             .Include(r => r.Steps)
+            .Where(r => r.UserId == null)
             .Where(r => r.TotalTime.HasValue && r.TotalTime.Value < 30)
             .Where(r => _context.QuickRecipeRecommendationsSent.Any(qr => qr.UserId == userId && qr.RecipeId == r.Id));
 
@@ -652,6 +656,7 @@ LIMIT @k;
         if (!hasLogs)
         {
             IQueryable<Recipe> fallbackQuery = _context.Recipes
+                .Where(r => r.UserId == null)
                 .Include(r => r.RecipeIngredients).ThenInclude(ri => ri.Ingredient)
                 .Include(r => r.Steps);
 
@@ -670,7 +675,7 @@ LIMIT @k;
                 .ToListAsync();
         }
 
-        var filteredRecipes = ApplyPreferenceExclusions(_context.Recipes.AsQueryable(), preferenceNames);
+        var filteredRecipes = ApplyPreferenceExclusions(_context.Recipes.Where(r => r.UserId == null), preferenceNames);
         filteredRecipes = ApplyAllergyExclusions(filteredRecipes, allergyNames);
         if (excludeList.Any())
         {
@@ -693,6 +698,7 @@ LIMIT @k;
         if (!popularIds.Any())
         {
             IQueryable<Recipe> fallbackQuery = _context.Recipes
+                .Where(r => r.UserId == null)
                 .Include(r => r.RecipeIngredients).ThenInclude(ri => ri.Ingredient)
                 .Include(r => r.Steps);
 
@@ -717,7 +723,7 @@ LIMIT @k;
         var recipes = await _context.Recipes
             .Include(r => r.RecipeIngredients).ThenInclude(ri => ri.Ingredient)
             .Include(r => r.Steps)
-            .Where(r => popularIdList.Contains(r.Id))
+            .Where(r => popularIdList.Contains(r.Id) && r.UserId == null)
             .ToListAsync();
 
         return recipes

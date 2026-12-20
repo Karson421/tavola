@@ -491,6 +491,9 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   }, [requestScheduledDelete]);
 
   const clearQueue = useCallback(() => {
+    pendingDeletesRef.current = [];
+    pendingCreateDeletesRef.current.clear();
+    void AsyncStorage.removeItem(PENDING_DELETES_KEY).catch(() => undefined);
     setQueue([]);
   }, []);
 

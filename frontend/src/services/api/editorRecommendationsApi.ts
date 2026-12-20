@@ -1,4 +1,4 @@
-import { buildApiUrl } from '../../config/api';
+import { buildApiUrl, buildApiUrlWithQuery } from '../../config/api';
 import { getAuthTokenAsync } from '../session';
 import { getApiLocale } from '../../i18n';
 import type { Recipe } from '../../types';
@@ -77,13 +77,11 @@ export async function getEditorRecommendation(
   const effectiveToken = token || await getAuthTokenAsync();
   
   // 添加语言参数
-  const url = new URL(buildApiUrl(EDITOR_RECOMMENDATION_ENDPOINT));
-  const locale = getApiLocale();
-  if (locale) {
-    url.searchParams.set('locale', locale);
-  }
-  
-  const response = await fetch(url.toString(), {
+  const url = buildApiUrlWithQuery(EDITOR_RECOMMENDATION_ENDPOINT, {
+    locale: getApiLocale(),
+  });
+
+  const response = await fetch(url, {
     method: 'GET',
     headers: buildHeaders(effectiveToken),
     signal,

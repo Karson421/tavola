@@ -40,7 +40,8 @@ public class ExceptionHandlingMiddleware
         // if (exception is NotFoundException) code = HttpStatusCode.NotFound;
         // if (exception is ValidationException) code = HttpStatusCode.BadRequest;
 
-        var response = ApiResponse<object>.ErrorResponse(message, new List<string> { exception.Message });
+        // Never leak exception details to clients; details are logged by InvokeAsync.
+        var response = ApiResponse<object>.ErrorResponse(message);
 
         context.Response.ContentType = "application/json";
         context.Response.StatusCode = (int)code;

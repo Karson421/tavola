@@ -1,4 +1,4 @@
-import { buildApiUrl } from '../../config/api';
+import { buildApiUrlWithQuery } from '../../config/api';
 import { getAuthToken, getUserId } from '../session';
 
 /**
@@ -44,12 +44,10 @@ export async function getRecipeSteps(params: {
 
   const effectiveToken = token || getAuthToken();
   const effectiveUserId = userId?.trim() || getUserId();
-  const url = new URL(buildApiUrl(RECIPE_STEPS_ENDPOINT(trimmedId)));
-
   // 沒有 token 時，用 userId 作為辨識（放在 query）
-  if (!effectiveToken && effectiveUserId) {
-    url.searchParams.set('userId', effectiveUserId);
-  }
+  const url = buildApiUrlWithQuery(RECIPE_STEPS_ENDPOINT(trimmedId), {
+    userId: !effectiveToken ? effectiveUserId : undefined,
+  });
 
   const response = await fetch(url, {
     method: 'GET',

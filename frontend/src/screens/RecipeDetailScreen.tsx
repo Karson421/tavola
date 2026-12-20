@@ -478,8 +478,11 @@ export function RecipeDetailScreen() {
         hideHeader={desktop}
         showBackButton
         backButtonColor={Colors.text}
+        backButtonLabel={i18n.language.startsWith('zh') ? '返回' : 'Back'}
         headerRight={
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={isFavorite ? (i18n.language.startsWith('zh') ? '取消收藏' : 'Remove from saved') : (i18n.language.startsWith('zh') ? '收藏食谱' : 'Save recipe')}
             style={[styles.favoriteButton, isFavorite && styles.favoriteButtonActive]}
             onPress={handleToggleFavorite}
             disabled={favoriteLoading}

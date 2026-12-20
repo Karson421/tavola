@@ -1,4 +1,4 @@
-import { buildApiUrl } from '../../config/api';
+import { buildApiUrlWithQuery } from '../../config/api';
 import { getAuthTokenAsync } from '../session';
 import { getApiLocale } from '../../i18n';
 import type { Recipe } from '../../types';
@@ -93,23 +93,17 @@ export async function getRecommendations(
 ): Promise<Recipe[]> {
   const { limit, token, signal, excludeIds } = params;
   const effectiveToken = token || await getAuthTokenAsync();
-  const url = new URL(buildApiUrl(RECOMMENDATIONS_ENDPOINT));
+  const uniqueIds = excludeIds
+    ? Array.from(new Set(excludeIds.filter(Boolean)))
+    : [];
+  const url = buildApiUrlWithQuery(RECOMMENDATIONS_ENDPOINT, {
+    limit: typeof limit === 'number' ? limit : DEFAULT_LIMIT,
+    excludeIds: uniqueIds.length > 0 ? uniqueIds.join(',') : undefined,
+    // 添加语言参数
+    locale: getApiLocale(),
+  });
 
-  url.searchParams.set('limit', String(typeof limit === 'number' ? limit : DEFAULT_LIMIT));
-  if (excludeIds && excludeIds.length > 0) {
-    const uniqueIds = Array.from(new Set(excludeIds.filter(Boolean)));
-    if (uniqueIds.length > 0) {
-      url.searchParams.set('excludeIds', uniqueIds.join(','));
-    }
-  }
-  
-  // 添加语言参数
-  const locale = getApiLocale();
-  if (locale) {
-    url.searchParams.set('locale', locale);
-  }
-
-  const response = await fetch(url.toString(), {
+  const response = await fetch(url, {
     method: 'GET',
     headers: buildHeaders(effectiveToken),
     signal,

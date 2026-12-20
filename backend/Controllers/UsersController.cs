@@ -99,14 +99,13 @@ public class UsersController : BaseController
             return NotFound404($"用户 (ID: {id}) 不存在");
         }
 
+        // Only client-editable profile fields are applied. Identity (Email,
+        // GoogleIdentifier) and authorization flags (IsAdmin) are never taken
+        // from the request body.
         existingUser.Name = user.Name;
-        existingUser.Email = user.Email;
-        // Identity is bound by the verified Google sign-in flow.
         existingUser.HeightCm = user.HeightCm;
         existingUser.WeightKg = user.WeightKg;
         existingUser.DailyCalorieTarget = user.DailyCalorieTarget;
-        // Allow updating admin flag via API (ensure your auth rules protect this in production)
-        existingUser.IsAdmin = user.IsAdmin;
         existingUser.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 

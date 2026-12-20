@@ -1,4 +1,4 @@
-import { buildApiUrl } from '../../config/api';
+import { buildApiUrlWithQuery } from '../../config/api';
 import { getAuthTokenAsync } from '../session';
 
 export const RECIPES_DATA_VERSION_ENDPOINT = '/api/recipes/data-version';
@@ -36,9 +36,9 @@ export async function getRecipesDataVersion(
 ): Promise<string> {
   const { token, signal } = params;
   const effectiveToken = token || await getAuthTokenAsync();
-  const url = new URL(buildApiUrl(RECIPES_DATA_VERSION_ENDPOINT));
+  const url = buildApiUrlWithQuery(RECIPES_DATA_VERSION_ENDPOINT);
 
-  const response = await fetch(url.toString(), {
+  const response = await fetch(url, {
     method: 'GET',
     headers: buildHeaders(effectiveToken),
     signal,

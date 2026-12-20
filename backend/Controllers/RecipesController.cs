@@ -255,14 +255,15 @@ public class RecipesController : BaseController
             return BadRequest400("Recipe ID 无效");
         }
 
-        var recipes = await LoadRecipesByIdsAsync(new[] { recipeId });
+        var effectiveUserId = Guid.Parse(GetCurrentUserId());
+        var isAdmin = await _db.Users.AnyAsync(u => u.Id == effectiveUserId && u.IsAdmin);
+        var recipes = await LoadRecipesByIdsAsync(new[] { recipeId }, effectiveUserId, isAdmin);
         var recipe = recipes.FirstOrDefault();
         if (recipe == null)
         {
             return NotFound404($"Recipe (ID: {id}) 不存在");
         }
 
-        var effectiveUserId = Guid.Parse(GetCurrentUserId());
         var favoriteIds = await GetFavoriteRecipeIdsAsync(effectiveUserId, new[] { recipeId });
         var (recipeTranslations, stepTranslations, ingredientTranslations) = await GetTranslationsAsync(recipes, locale);
         var data = MapRecipe(
@@ -315,11 +316,18 @@ public class RecipesController : BaseController
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Update(string id, [FromBody] UpdateRecipeRequest request)
     {
-        var result = await _recipeService.UpdateAsync(id, request);
-        if (result == null)
-            return NotFound404($"Recipe (ID: {id})  does not exist");
-        
-        return Ok200(result, "Recipe updated successfully");
+        try
+        {
+            var result = await _recipeService.UpdateAsync(id, request);
+            if (result == null)
+                return NotFound404($"Recipe (ID: {id})  does not exist");
+
+            return Ok200(result, "Recipe updated successfully");
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest400("Failed to update Recipe", new List<string> { ex.Message });
+        }
     }
 
     /// <summary>
@@ -375,7 +383,7 @@ public class RecipesController : BaseController
         catch (Exception ex)
         {
             _logger.LogError(ex, "❌ [ImportFromUrl] Unexpected error: {SourceUrl}", request.SourceUrl);
-            return BadRequest400("Failed to import recipe", new List<string> { ex.Message });
+            return BadRequest400("Failed to import recipe");
         }
     }
 
@@ -953,7 +961,10 @@ public class RecipesController : BaseController
         return (start, start.AddDays(1));
     }
 
-    private async Task<List<Recipe>> LoadRecipesByIdsAsync(IReadOnlyCollection<Guid> recipeIds)
+    private async Task<List<Recipe>> LoadRecipesByIdsAsync(
+        IReadOnlyCollection<Guid> recipeIds,
+        Guid viewerId,
+        bool viewerIsAdmin)
     {
         if (recipeIds.Count == 0)
         {
@@ -963,7 +974,8 @@ public class RecipesController : BaseController
         var recipes = await _db.Recipes
             .Include(r => r.RecipeIngredients).ThenInclude(ri => ri.Ingredient)
             .Include(r => r.Steps)
-            .Where(r => recipeIds.Contains(r.Id))
+            .Where(r => recipeIds.Contains(r.Id) &&
+                (r.UserId == null || r.UserId == viewerId || viewerIsAdmin))
             .ToListAsync();
 
         var lookup = recipes.ToDictionary(r => r.Id);

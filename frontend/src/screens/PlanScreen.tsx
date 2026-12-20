@@ -584,15 +584,29 @@ export function PlanScreen() {
         ...days.map((date, index) => {
           const isTodayCell = sameDay(today.getTime(), date);
           const isSelected = !!existing?.scheduledFor && sameDay(existing.scheduledFor, date);
+          const existingSource = existing?.scheduledFor ? new Date(existing.scheduledFor) : null;
+          const slotTime = new Date(
+            date.getFullYear(),
+            date.getMonth(),
+            date.getDate(),
+            existingSource ? existingSource.getHours() : 18,
+            existingSource ? existingSource.getMinutes() : 0,
+            0,
+            0
+          );
+          const slotPassed = slotTime.getTime() <= Date.now();
           return h(
             'button',
             {
               key: index,
               type: 'button',
-              'aria-label': shortDay(date),
+              'aria-label': slotPassed ? `${shortDay(date)} · ${copy('time passed', '时间已过')}` : shortDay(date),
               'aria-pressed': isSelected,
+              'aria-disabled': slotPassed,
+              disabled: slotPassed,
               onClick: (event: any) => {
                 event.stopPropagation();
+                if (slotPassed) return;
                 scheduleRecipeOnDay(recipe, date, existing);
                 setOpenDayPicker(null);
               },
@@ -606,7 +620,8 @@ export function PlanScreen() {
                 border: isSelected ? '1px solid #204938' : '1px solid #dde4d8',
                 background: isSelected ? '#204938' : isTodayCell ? '#f1f4ea' : '#fff',
                 color: isSelected ? '#fffdf5' : '#204938',
-                cursor: 'pointer',
+                cursor: slotPassed ? 'not-allowed' : 'pointer',
+                opacity: slotPassed ? 0.45 : 1,
                 fontSize: 10,
                 lineHeight: 1.15,
                 font: 'inherit',
@@ -616,7 +631,7 @@ export function PlanScreen() {
             h('strong', { style: { fontFamily: 'Georgia, serif', fontSize: inColumn ? 13 : 15, fontWeight: 500, lineHeight: '16px' } }, String(date.getDate())),
             inColumn
               ? null
-              : h('span', { style: { fontSize: 9, opacity: 0.65 } }, isTodayCell ? copy('Today', '今天') : date.toLocaleDateString(locale, { month: 'short' }))
+              : h('span', { style: { fontSize: 9, opacity: 0.65 } }, isTodayCell ? (slotPassed ? copy('Passed', '已过') : copy('Today', '今天')) : date.toLocaleDateString(locale, { month: 'short' }))
           );
         })
       );
@@ -657,15 +672,24 @@ export function PlanScreen() {
 
     const targetDateFor = (date: Date, existing?: QueueItem) => {
       const source = existing?.scheduledFor ? new Date(existing.scheduledFor) : null;
-      return new Date(
+      const hours = source ? source.getHours() : 18;
+      const minutes = source ? source.getMinutes() : 0;
+      const target = new Date(
         date.getFullYear(),
         date.getMonth(),
         date.getDate(),
-        source ? source.getHours() : 18,
-        source ? source.getMinutes() : 0,
+        hours,
+        minutes,
         0,
         0
       );
+      // Never schedule into the past: a slot that has already passed rolls to
+      // the next day at the same time.
+      const now = Date.now();
+      while (target.getTime() <= now) {
+        target.setDate(target.getDate() + 1);
+      }
+      return target;
     };
 
     const scheduleRecipeOnDay = (recipe: Recipe, date: Date, existing?: QueueItem) => {
@@ -1051,6 +1075,9 @@ export function PlanScreen() {
                             h(
                               'div',
                               {
+                                role: 'button',
+                                tabIndex: 0,
+                                'aria-label': `${copy('Open recipe', '打开食谱')}: ${item.recipe.title}`,
                                 style: {
                                   fontSize: 11.5,
                                   fontWeight: 600,
@@ -1065,6 +1092,12 @@ export function PlanScreen() {
                                   textDecoration: isDone ? 'line-through' : 'none',
                                 },
                                 onClick: () => handleRecipePress(item.recipe),
+                                onKeyDown: (event: any) => {
+                                  if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault();
+                                    handleRecipePress(item.recipe);
+                                  }
+                                },
                                 title: item.recipe.title,
                               },
                               item.recipe.title

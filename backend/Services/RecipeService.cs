@@ -205,6 +205,11 @@ public class RecipeService
             return null;
         }
 
+        // Keep the child-row deletes and the parent update atomic.
+        await using var transaction = _dbContext.Database.IsRelational()
+            ? await _dbContext.Database.BeginTransactionAsync()
+            : null;
+
         var recipe = await _dbContext.Recipes
             .FirstOrDefaultAsync(r => r.Id == recipeGuid);
         if (recipe == null)
@@ -322,6 +327,10 @@ public class RecipeService
         }
 
         await _dbContext.SaveChangesAsync();
+        if (transaction != null)
+        {
+            await transaction.CommitAsync();
+        }
 
         var reloaded = await _dbContext.Recipes
             .Include(r => r.RecipeIngredients).ThenInclude(ri => ri.Ingredient)
@@ -365,8 +374,38 @@ public class RecipeService
 
     public async Task<bool> DeleteAsync(string id)
     {
-        // TODO: 实现删除Recipe的业务逻辑（软删除）
-        throw new NotImplementedException();
+        if (string.IsNullOrWhiteSpace(id) || !Guid.TryParse(id, out var recipeGuid))
+        {
+            return false;
+        }
+
+        var recipe = await _dbContext.Recipes
+            .FirstOrDefaultAsync(r => r.Id == recipeGuid);
+        if (recipe == null)
+        {
+            return false;
+        }
+
+        await using var transaction = _dbContext.Database.IsRelational()
+            ? await _dbContext.Database.BeginTransactionAsync()
+            : null;
+
+        await _dbContext.RecipeIngredients
+            .Where(ri => ri.RecipeId == recipe.Id)
+            .ExecuteDeleteAsync();
+        await _dbContext.RecipeSteps
+            .Where(s => s.RecipeId == recipe.Id)
+            .ExecuteDeleteAsync();
+
+        _dbContext.Recipes.Remove(recipe);
+        await _dbContext.SaveChangesAsync();
+        if (transaction != null)
+        {
+            await transaction.CommitAsync();
+        }
+
+        _logger.LogInformation("Recipe deleted successfully: {RecipeId}", recipe.Id);
+        return true;
     }
 
     /// <summary>

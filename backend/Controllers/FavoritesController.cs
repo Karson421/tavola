@@ -38,9 +38,11 @@ public class FavoritesController : BaseController
     {
         var effectiveUserId = Guid.Parse(GetCurrentUserId());
         var take = limit > 0 ? Math.Min(limit, 200) : 50;
+        var isAdmin = await _db.Users.AnyAsync(u => u.Id == effectiveUserId && u.IsAdmin);
 
         var favorites = await _db.UserFavorites
-            .Where(f => f.UserId == effectiveUserId)
+            .Where(f => f.UserId == effectiveUserId &&
+                (f.Recipe.UserId == null || f.Recipe.UserId == effectiveUserId || isAdmin))
             .OrderByDescending(f => f.UpdatedAt)
             .ThenByDescending(f => f.CreatedAt)
             .Include(f => f.Recipe).ThenInclude(r => r.RecipeIngredients).ThenInclude(ri => ri.Ingredient)
@@ -92,7 +94,10 @@ public class FavoritesController : BaseController
 
         if (!string.IsNullOrEmpty(recipeIdInput) && Guid.TryParse(recipeIdInput, out var parsedRecipeId))
         {
-            var exists = await _db.Recipes.AnyAsync(r => r.Id == parsedRecipeId);
+            var isAdmin = await _db.Users.AnyAsync(u => u.Id == effectiveUserId && u.IsAdmin);
+            var exists = await _db.Recipes.AnyAsync(r =>
+                r.Id == parsedRecipeId &&
+                (r.UserId == null || r.UserId == effectiveUserId || isAdmin));
             if (exists)
             {
                 recipeId = parsedRecipeId;

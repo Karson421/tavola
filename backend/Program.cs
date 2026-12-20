@@ -39,7 +39,7 @@ builder.Services.AddControllers(options =>
 {
     // 配置 JSON 序列化为 camelCase，与前端保持一致
     options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
-    options.JsonSerializerOptions.WriteIndented = true; // 开发环境便于调试
+    options.JsonSerializerOptions.WriteIndented = builder.Environment.IsDevelopment(); // 开发环境便于调试
 });
 
 builder.Services.AddEndpointsApiExplorer();

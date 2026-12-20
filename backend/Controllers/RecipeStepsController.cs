@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Overcooked.API.Data;
 using Overcooked.API.Dtos.Responses;
 using Overcooked.API.Repository;
 
@@ -13,10 +15,12 @@ namespace Overcooked.API.Controllers;
 public class RecipeStepsController : BaseController
 {
     private readonly IRecipeRepository _recipeRepository;
+    private readonly ApplicationDbContext _db;
 
-    public RecipeStepsController(IRecipeRepository recipeRepository)
+    public RecipeStepsController(IRecipeRepository recipeRepository, ApplicationDbContext db)
     {
         _recipeRepository = recipeRepository;
+        _db = db;
     }
 
     /// <summary>
@@ -33,7 +37,30 @@ public class RecipeStepsController : BaseController
             return NotFound404($"Recipe (ID: {id}) 不存在");
         }
 
-        // TODO: 若要限制只能讀自己的食譜，可在此比對 userId
+        // Private recipes are only visible to their owner or an admin.
+        if (recipe.UserId != null)
+        {
+            Guid? viewerId = null;
+            try
+            {
+                if (Guid.TryParse(GetCurrentUserId(), out var parsedViewerId))
+                {
+                    viewerId = parsedViewerId;
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Anonymous visitor: treated as no access below.
+            }
+
+            var canView = viewerId.HasValue &&
+                (recipe.UserId == viewerId.Value ||
+                 await _db.Users.AnyAsync(u => u.Id == viewerId.Value && u.IsAdmin));
+            if (!canView)
+            {
+                return NotFound404($"Recipe (ID: {id}) 不存在");
+            }
+        }
 
         var steps = recipe.Steps
             .OrderBy(s => s.StepNumber)

@@ -23,10 +23,11 @@ interface BlurScreenWrapperProps {
   headerTransparent?: boolean;
   headerBackground?: string;
   backButtonColor?: string;
+  backButtonLabel?: string;
   hideHeader?: boolean;
 }
 
-export function BlurScreenWrapper({ title, children, showBackButton = false, headerLeft, headerCenter, headerRight, headerTransparent = false, headerBackground, backButtonColor, hideHeader = false }: BlurScreenWrapperProps) {
+export function BlurScreenWrapper({ title, children, showBackButton = false, headerLeft, headerCenter, headerRight, headerTransparent = false, headerBackground, backButtonColor, backButtonLabel = 'Back', hideHeader = false }: BlurScreenWrapperProps) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const headerTotalHeight = HEADER_HEIGHT + insets.top;
@@ -95,7 +96,7 @@ export function BlurScreenWrapper({ title, children, showBackButton = false, hea
             {headerLeft ? (
               <View style={[styles.headerSide, !headerCenter && !title && styles.headerSideExpanded]}>{headerLeft}</View>
             ) : showBackButton ? (
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.headerSide} onPress={() => navigation.goBack()}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={backButtonLabel} style={styles.headerSide} onPress={() => navigation.goBack()}>
                 <ChevronLeft size={28} color={resolvedBackButtonColor} />
               </TouchableOpacity>
             ) : (
