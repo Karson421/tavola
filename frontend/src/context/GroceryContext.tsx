@@ -3,16 +3,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { GroceryItem } from '../types';
 import {
   getShoppingItems,
-  createShoppingItem,
-  updateShoppingItem,
-  deleteShoppingItem,
+  type CreateShoppingItemRequest,
+  type UpdateShoppingItemRequest,
   type ShoppingItemResponse,
 } from '../services/api/shoppingItemsApi';
 import {
   enqueueGroceryOperation,
   enqueueGroceryOperations,
   syncGroceryQueue,
-  hasPendingGroceryQueue,
+  getPendingGroceryOperations,
+  type GrocerySyncQueueItem,
 } from '../services/grocerySync';
 
 
@@ -68,6 +68,76 @@ function localItemToServerRequest(item: GroceryItem) {
   };
 }
 
+/**
+ * Overlay operations that are still waiting in the offline sync queue on top
+ * of the server snapshot, so a refresh never drops optimistic local changes.
+ */
+function reconcilePendingOperations(
+  serverItems: GroceryItem[],
+  pending: GrocerySyncQueueItem[],
+  previousItems: GroceryItem[]
+): GroceryItem[] {
+  if (pending.length === 0) return serverItems;
+
+  const pendingDeleteServerIds = new Set<string>();
+  const pendingDeleteLocalIds = new Set<string>();
+  for (const op of pending) {
+    if (op.operation !== 'delete') continue;
+    if (op.serverId) pendingDeleteServerIds.add(op.serverId);
+    pendingDeleteLocalIds.add(op.localId);
+  }
+
+  let result = serverItems.filter(
+    (item) =>
+      !(item.serverId && pendingDeleteServerIds.has(item.serverId)) &&
+      !pendingDeleteLocalIds.has(item.id)
+  );
+
+  for (const op of pending) {
+    if (op.operation !== 'update' || !op.serverId) continue;
+    const data = op.data as UpdateShoppingItemRequest | undefined;
+    if (!data) continue;
+    result = result.map((item) =>
+      item.serverId === op.serverId || item.id === op.serverId
+        ? {
+            ...item,
+            isCompleted:
+              data.isPurchased !== undefined ? data.isPurchased : item.isCompleted,
+            quantity: data.quantity !== undefined ? data.quantity : item.quantity,
+            unit: data.unit !== undefined ? data.unit : item.unit,
+          }
+        : item
+    );
+  }
+
+  for (const op of pending) {
+    if (op.operation !== 'create') continue;
+    // A pending delete for the same temporary item cancels the create.
+    if (pendingDeleteLocalIds.has(op.localId)) continue;
+    const alreadyPresent = result.some(
+      (item) => item.id === op.localId || (op.serverId && item.serverId === op.serverId)
+    );
+    if (alreadyPresent) continue;
+
+    const previous = previousItems.find((item) => item.id === op.localId);
+    if (previous) {
+      result.push(previous);
+      continue;
+    }
+    const data = op.data as CreateShoppingItemRequest | undefined;
+    if (!data?.ingredientName) continue;
+    result.push({
+      id: op.localId,
+      name: data.ingredientName,
+      quantity: data.quantity,
+      unit: data.unit,
+      isCompleted: data.isPurchased ?? false,
+    });
+  }
+
+  return result;
+}
+
 export function GroceryProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -99,24 +169,40 @@ export function GroceryProvider({ children }: { children: ReactNode }) {
           console.log('[GroceryContext] Server items data:', JSON.stringify(serverItems, null, 2));
         }
         const localItems = serverItems.map((item) => serverItemToLocal(item, itemsRef.current));
+        // Keep optimistic items that are still waiting in the offline sync
+        // queue (e.g. an item added while a previous sync was in flight).
+        const pendingOps = await getPendingGroceryOperations();
+        const mergedItems = reconcilePendingOperations(
+          localItems,
+          pendingOps,
+          itemsRef.current
+        );
         if (__DEV__) {
-          console.log('[GroceryContext] Converted to local items:', localItems.length);
-          console.log('[GroceryContext] Local items:', JSON.stringify(localItems, null, 2));
+          console.log('[GroceryContext] Converted to local items:', mergedItems.length);
+          console.log('[GroceryContext] Local items:', JSON.stringify(mergedItems, null, 2));
         }
 
         // A successful response also covers cookie-authenticated guests.
-        setItems(localItems);
-        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(localItems));
+        itemsRef.current = mergedItems;
+        setItems(mergedItems);
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(mergedItems));
       } catch (error) {
         console.error('[GroceryContext] Failed to load from server:', error);
         // 2. 如果数据库加载失败（离线或网络错误），从本地存储加载
         const stored = await AsyncStorage.getItem(STORAGE_KEY);
         if (stored) {
           const localItems = JSON.parse(stored) as GroceryItem[];
+          const pendingOps = await getPendingGroceryOperations();
+          const mergedItems = reconcilePendingOperations(
+            localItems,
+            pendingOps,
+            itemsRef.current
+          );
           if (__DEV__) {
-            console.log('[GroceryContext] Loaded from local storage (offline mode):', localItems.length, 'items');
+            console.log('[GroceryContext] Loaded from local storage (offline mode):', mergedItems.length, 'items');
           }
-          setItems(localItems);
+          itemsRef.current = mergedItems;
+          setItems(mergedItems);
         } else {
           if (__DEV__) {
             console.log('[GroceryContext] No local storage data found, showing empty list');
@@ -150,7 +236,7 @@ export function GroceryProvider({ children }: { children: ReactNode }) {
 
   const saveItemsToLocal = async () => {
     try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(itemsRef.current));
     } catch (error) {
       console.error('Failed to save grocery items to local storage:', error);
     }
@@ -172,7 +258,8 @@ export function GroceryProvider({ children }: { children: ReactNode }) {
     };
 
     // 乐观更新：先添加到本地
-    setItems((prev) => [...prev, newItem]);
+    itemsRef.current = [...itemsRef.current, newItem];
+    setItems(itemsRef.current);
 
     // 将操作加入同步队列
     await enqueueGroceryOperation(
@@ -218,7 +305,8 @@ export function GroceryProvider({ children }: { children: ReactNode }) {
     });
 
     // 乐观更新：一次性添加所有项到本地状态
-    setItems((prev) => [...prev, ...newItems]);
+    itemsRef.current = [...itemsRef.current, ...newItems];
+    setItems(itemsRef.current);
 
     if (__DEV__) {
       console.log('[GroceryContext] Added to local state:', newItems.length, 'items');
@@ -256,29 +344,17 @@ export function GroceryProvider({ children }: { children: ReactNode }) {
   }, [refreshItems]);
 
   const removeFromGrocery = useCallback(async (id: string) => {
-    // 使用函数式更新安全地获取 item 和 serverId（避免闭包陷阱）
-    let itemServerId: string | undefined;
+    const item = itemsRef.current.find((i) => i.id === id);
+    if (!item) return;
+    const itemServerId = item.serverId;
 
-    setItems((prev) => {
-      const item = prev.find((i) => i.id === id);
-      if (!item) return prev; // 如果找不到，不做任何修改
-
-      // 保存 serverId 用于后续同步
-      itemServerId = item.serverId;
-
-      // 从本地状态中删除
-      return prev.filter((item) => item.id !== id);
-    });
+    // 乐观更新：从本地状态中删除
+    itemsRef.current = itemsRef.current.filter((entry) => entry.id !== id);
+    setItems(itemsRef.current);
 
     // 将操作加入同步队列
-    if (itemServerId) {
-      // 已同步到服务器：加入删除队列
-      await enqueueGroceryOperation('delete', id, itemServerId);
-    } else {
-      // 未同步：可能是待创建的项，从创建队列中移除
-      // 注意：这里我们仍然加入删除队列，但使用 localId
-      await enqueueGroceryOperation('delete', id, undefined);
-    }
+    // 未同步的临时项会以 localId 入队，同步时与待创建操作互相抵消。
+    await enqueueGroceryOperation('delete', id, itemServerId);
 
     // 尝试立即同步
     try {
@@ -298,24 +374,19 @@ export function GroceryProvider({ children }: { children: ReactNode }) {
     const idsToRemove = new Set(ids);
     const deleteOperations: Array<{ localId: string; serverId?: string }> = [];
 
-    // 使用函数式更新安全地获取所有 item 的 serverId
-    setItems((prev) => {
-      // 收集需要删除的项的信息
-      const itemsMap = new Map(prev.map(item => [item.id, item]));
-
-      for (const id of idsToRemove) {
-        const item = itemsMap.get(id);
-        if (item) {
-          deleteOperations.push({
-            localId: id,
-            serverId: item.serverId,
-          });
-        }
+    for (const item of itemsRef.current) {
+      if (idsToRemove.has(item.id)) {
+        deleteOperations.push({
+          localId: item.id,
+          serverId: item.serverId,
+        });
       }
+    }
+    if (deleteOperations.length === 0) return;
 
-      // 从本地状态中批量删除
-      return prev.filter((item) => !idsToRemove.has(item.id));
-    });
+    // 从本地状态中批量删除
+    itemsRef.current = itemsRef.current.filter((item) => !idsToRemove.has(item.id));
+    setItems(itemsRef.current);
 
     if (__DEV__) {
       console.log('[GroceryContext] Batch removing:', deleteOperations.length, 'items');
@@ -403,18 +474,17 @@ export function GroceryProvider({ children }: { children: ReactNode }) {
   }, [refreshItems]);
 
   const clearGrocery = useCallback(async () => {
-    const itemsToDelete = items.filter((item) => item.serverId);
+    const itemsToClear = itemsRef.current;
 
     // 乐观更新：先清空本地
+    itemsRef.current = [];
     setItems([]);
     // 同时清空本地存储，确保离线时的一致性
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify([]));
 
-    // 将所有删除操作加入同步队列
-    for (const item of itemsToDelete) {
-      if (item.serverId) {
-        await enqueueGroceryOperation('delete', item.id, item.serverId);
-      }
+    // 将所有删除操作加入同步队列（未同步的临时项会取消其待创建操作）
+    for (const item of itemsToClear) {
+      await enqueueGroceryOperation('delete', item.id, item.serverId);
     }
 
     // 尝试立即同步
@@ -430,18 +500,17 @@ export function GroceryProvider({ children }: { children: ReactNode }) {
   }, [items]);
 
   const clearCompleted = useCallback(async () => {
-    const completedItems = items.filter((item) => item.isCompleted);
-    const remainingItems = items.filter((item) => !item.isCompleted);
+    const currentItems = itemsRef.current;
+    const completedItems = currentItems.filter((item) => item.isCompleted);
+    const remainingItems = currentItems.filter((item) => !item.isCompleted);
 
     // 乐观更新：先更新本地
+    itemsRef.current = remainingItems;
     setItems(remainingItems);
 
-    // 将所有删除操作加入同步队列
-    const completedSyncedItems = completedItems.filter((item) => item.serverId);
-    for (const item of completedSyncedItems) {
-      if (item.serverId) {
-        await enqueueGroceryOperation('delete', item.id, item.serverId);
-      }
+    // 将所有删除操作加入同步队列（未同步的临时项会取消其待创建操作）
+    for (const item of completedItems) {
+      await enqueueGroceryOperation('delete', item.id, item.serverId);
     }
 
     // 尝试立即同步

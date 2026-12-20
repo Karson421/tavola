@@ -1,6 +1,6 @@
 import { buildApiUrl } from './src/config/api';
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, ActivityIndicator, StyleSheet, Text, Button, Platform } from 'react-native';
+import { View, ActivityIndicator, StyleSheet, Text, TouchableOpacity, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -64,10 +64,20 @@ export default function App() {
     return () => { active = false; clearTimeout(timer); };
   }, [attempt]);
 
-  if (failed) return <View style={styles.loadingContainer}>
-    <Text>We couldn't open your kitchen. Your saved data is still here.</Text>
-    <Button title="Try again" onPress={() => retry(n => n+1)} />
-  </View>;
+  if (failed) return (
+    <I18nextProvider i18n={i18n}>
+      <View style={styles.loadingContainer}>
+        <Text style={styles.errorText}>{i18n.t('kitchenUnavailable')}</Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={styles.retryButton}
+          onPress={() => retry(n => n + 1)}
+        >
+          <Text style={styles.retryButtonText}>{i18n.t('tryAgain')}</Text>
+        </TouchableOpacity>
+      </View>
+    </I18nextProvider>
+  );
 
   // 如果資料庫或字體還沒好，顯示載入畫面
   if (!isDbReady || (!fontsLoaded && !fontError)) {
@@ -108,5 +118,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: 'white',
+    paddingHorizontal: 24,
+    gap: 16,
+  },
+  errorText: {
+    fontSize: 16,
+    lineHeight: 23,
+    color: '#1c1c1e',
+    textAlign: 'center',
+  },
+  retryButton: {
+    minHeight: 44,
+    minWidth: 140,
+    paddingHorizontal: 24,
+    borderRadius: 22,
+    backgroundColor: '#007A55',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  retryButtonText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });

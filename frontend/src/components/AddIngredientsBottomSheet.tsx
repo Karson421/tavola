@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { ConfirmationBottomSheet } from './ConfirmationBottomSheet';
 
 interface AddIngredientsBottomSheetProps {
@@ -14,15 +15,15 @@ export function AddIngredientsBottomSheet({
     onClose,
     onAdd,
 }: AddIngredientsBottomSheetProps) {
+    const { t } = useTranslation();
     return (
         <ConfirmationBottomSheet
             isVisible={isVisible}
-            title="Add Ingredients"
-            subtitle={`${ingredientCount} ingredient${ingredientCount !== 1 ? 's' : ''} will be added to your grocery list.`}
-            confirmButtonText="Add to Groceries"
+            title={t('grocery.addIngredientsTitle')}
+            subtitle={t(ingredientCount === 1 ? 'grocery.addIngredientsSubtitleOne' : 'grocery.addIngredientsSubtitleMany', { count: ingredientCount })}
+            confirmButtonText={t('grocery.addToGroceriesConfirm')}
             onClose={onClose}
             onConfirm={onAdd}
         />
     );
 }
-

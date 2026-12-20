@@ -21,6 +21,7 @@ import { BlurScreenWrapper, useBlurHeaderHeight } from '../components/BlurScreen
 import { useBlurTabBarHeight } from '../navigation/BlurTabBar';
 import { ClearGroceryBottomSheet } from '../components/ClearGroceryBottomSheet';
 import { useGrocery } from '../context/GroceryContext';
+import { useToast } from '../context/ToastContext';
 import { getIngredientEmoji } from '../utils/ingredientEmoji';
 import {
   GROCERY_CATEGORY_ORDER,
@@ -250,9 +251,11 @@ export function GroceryScreen() {
   const [inputFocused,setInputFocused]=useState(false);
   const [hideDone,setHideDone]=useState(false);
   const { items, addToGrocery, toggleItem, removeFromGrocery, clearGrocery, refreshItems, isLoading } = useGrocery();
+  const { showToast } = useToast();
   const [isClearSheetVisible, setIsClearSheetVisible] = useState(false);
   const swipeableRefs = useRef<Map<string, SwipeableMethods | null>>(new Map());
   const openSwipeableId = useRef<string | null>(null);
+  const suppressNextPressRef = useRef(false);
 
   // 当页面获得焦点时，先同步待处理的操作，然后刷新数据
   useFocusEffect(
@@ -473,6 +476,11 @@ export function GroceryScreen() {
   };
 
   const handleItemPress = (mergedItem: MergedGroceryItem) => {
+    // Tapping a row while a swipe action was open should only dismiss it.
+    if (suppressNextPressRef.current) {
+      suppressNextPressRef.current = false;
+      return;
+    }
     if (openSwipeableId.current) {
       closeAllSwipeables();
       return;
@@ -484,9 +492,26 @@ export function GroceryScreen() {
   };
 
   const handleRemoveItem = (mergedItem: MergedGroceryItem) => {
+    const originals = items.filter((item) => mergedItem.originalIds.includes(item.id));
     // 删除所有被合并的原始项
     mergedItem.originalIds.forEach((originalId) => {
-      removeFromGrocery(originalId);
+      void removeFromGrocery(originalId);
+    });
+    showToast({
+      title: copy('Removed from groceries', '已从购物清单移除'),
+      subtitle: mergedItem.name,
+      emoji: getIngredientEmoji(mergedItem.name) || '🗑️',
+      duration: 4500,
+      actionLabel: copy('Undo', '撤销'),
+      onAction: () => {
+        if (originals.length > 0) {
+          originals.forEach((original) => {
+            void addToGrocery(original.name, original.quantity, original.unit, original.sourceRecipe);
+          });
+        } else {
+          void addToGrocery(mergedItem.name, mergedItem.quantity, mergedItem.unit);
+        }
+      },
     });
   };
 
@@ -499,6 +524,8 @@ export function GroceryScreen() {
       <Reanimated.View style={[styles.deleteActionContainer, animatedStyle]}>
         <TouchableOpacity
           style={styles.deleteAction}
+          accessibilityRole="button"
+          accessibilityLabel={copy('Remove ', '移除') + mergedItem.name}
           onPress={() => {
             swipeableRefs.current.get(mergedItem.id)?.close();
             handleRemoveItem(mergedItem);
@@ -548,11 +575,11 @@ export function GroceryScreen() {
         <Text style={[desk.text,{color:item.isCompleted?'#7d8f80':'#486352'}]}>{quantityText}</Text>
       </TouchableOpacity>
       {item.isCompleted && (
-        <TouchableOpacity accessibilityRole="button" onPress={()=>handleItemPress(item)} style={{paddingVertical:10,paddingHorizontal:12,borderRadius:18,backgroundColor:'#e9ede3'}}>
+        <TouchableOpacity accessibilityRole="button" onPress={()=>handleItemPress(item)} style={{minHeight:44,justifyContent:'center',paddingHorizontal:14,borderRadius:22,backgroundColor:'#e9ede3'}}>
           <Text style={{fontSize:13,fontWeight:'600',color:'#204938'}}>{copy('Restore','恢复')}</Text>
         </TouchableOpacity>
       )}
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={copy('Remove ','移除')+item.name} style={{padding:12}} onPress={()=>handleRemoveItem(item)}><Trash size={19} color="#637866"/></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={copy('Remove ','移除')+item.name} style={{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'}} onPress={()=>handleRemoveItem(item)}><Trash size={19} color="#637866"/></TouchableOpacity>
     </View>;
     return (
       <ReanimatedSwipeable
@@ -629,6 +656,7 @@ export function GroceryScreen() {
         {t('grocery.empty.subtitle')}
       </Text>
       <TouchableOpacity
+        accessibilityRole="button"
         style={styles.emptyButton}
         onPress={() => navigation.navigate('Planner')}
         activeOpacity={0.7}
@@ -639,8 +667,12 @@ export function GroceryScreen() {
   );
 
   const handleListTouchStart = () => {
-    if (openSwipeableId.current) {
+    if (openSwipeableId.current || suppressNextPressRef.current) {
       closeAllSwipeables();
+      suppressNextPressRef.current = true;
+      setTimeout(() => {
+        suppressNextPressRef.current = false;
+      }, 400);
     }
   };
 
@@ -707,7 +739,7 @@ export function GroceryScreen() {
           onPress={submit}
           disabled={!draft.trim()}
           activeOpacity={0.8}
-          style={{flexDirection:'row',alignItems:'center',gap:5,height:42,paddingHorizontal:16,borderRadius:21,backgroundColor:draft.trim()?'#204938':'#dfe6da'}}
+          style={{flexDirection:'row',alignItems:'center',gap:5,height:44,paddingHorizontal:16,borderRadius:22,backgroundColor:draft.trim()?'#204938':'#dfe6da'}}
         >
           <Text style={{color:draft.trim()?'#fffdf5':'#8c9b8e',fontWeight:'700',fontSize:13}}>{copy('Add','添加')}</Text>
         </TouchableOpacity>

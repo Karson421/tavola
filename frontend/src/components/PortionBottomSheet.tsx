@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import BottomSheet, { BottomSheetScrollView, BottomSheetBackdrop } from '@gorhom/bottom-sheet';
 import type { BottomSheetBackdropProps } from '@gorhom/bottom-sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { SymbolView } from 'expo-symbols';
 import { CheckCircle } from 'phosphor-react-native';
 import { Circle } from 'lucide-react-native';
@@ -33,6 +34,7 @@ export function PortionBottomSheet({
 }: PortionBottomSheetProps) {
   const bottomSheetRef = useRef<BottomSheet>(null);
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
 
   // No snap points needed - using dynamic sizing
 
@@ -89,7 +91,7 @@ export function PortionBottomSheet({
             contentContainerStyle={[styles.contentContainer, { paddingBottom: insets.bottom || Spacing.md }]}
             scrollEnabled={false}
           >
-            <Text style={styles.title}>Amount</Text>
+            <Text style={styles.title} accessibilityRole="header">{t('recipes.portionSheet.amount')}</Text>
 
             <View style={styles.optionsContainer}>
               {PORTION_OPTIONS.map((portions, index) => {
@@ -102,9 +104,11 @@ export function PortionBottomSheet({
                     style={[styles.optionRow, isLast && styles.optionRowLast]}
                     onPress={() => handleSelect(portions)}
                     activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
                   >
                     <Text style={styles.optionText}>
-                      {portions} portion{portions > 1 ? 's' : ''}
+                      {t(portions === 1 ? 'recipes.portionSheet.one' : 'recipes.portionSheet.many', { count: portions })}
                     </Text>
                     <View style={styles.radioContainer}>
                       {isSelected ? (

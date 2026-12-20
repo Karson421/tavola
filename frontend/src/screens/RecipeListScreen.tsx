@@ -54,6 +54,7 @@ import { getEditorRecommendation } from '../services/api/editorRecommendationsAp
 import { featuredRecipe, devModeSections } from '../data/homePageData';
 import { DEV_MODE } from '../config/devMode';
 import { RecipeImage } from '../components/RecipeImage';
+import { ImageDropZone, type DroppedImageFile, type ImageDropErrorCode } from '../components/ImageDropZone';
 import { formatCalories, formatRecipeTime } from '../utils/recipeDisplay';
 
 let savedDesktopHomeScroll = 0;
@@ -128,18 +129,25 @@ interface FeaturedCardProps {
 }
 
 function FeaturedCard({ recipe, onPress }: FeaturedCardProps) {
+  const copy = useCopy();
   const featuredImageSource = recipe.localImage || (recipe.image ? { uri: recipe.image } : null);
 
   return (
-    <TouchableOpacity accessibilityRole="button" style={styles.featuredCard} onPress={onPress} activeOpacity={0.9}>
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`${copy("Editor's Pick", '编辑精选')}: ${recipe.title}`}
+      style={styles.featuredCard}
+      onPress={onPress}
+      activeOpacity={0.9}
+    >
       <RecipeImage source={featuredImageSource} style={styles.featuredImage} placeholderStyle={styles.featuredImage} />
       <LinearGradient
         colors={['transparent', 'rgba(0,0,0,0.7)']}
         style={styles.cardGradient}
       />
       <View style={styles.featuredOverlay}>
-        <Text style={styles.featuredLabel}>Editor's Pick</Text>
-        <Text style={styles.featuredTitle}>{recipe.title}</Text>
+        <Text style={styles.featuredLabel}>{copy("Editor's Pick", '编辑精选')}</Text>
+        <Text style={styles.featuredTitle} numberOfLines={2}>{recipe.title}</Text>
       </View>
       <View style={styles.featuredInnerBorder} pointerEvents="none" />
     </TouchableOpacity>
@@ -162,7 +170,13 @@ function RecipeCard({ recipe, onPress }: RecipeCardProps) {
   const cardImageSource = recipe.localImage || (recipe.image ? { uri: recipe.image } : null);
 
   return (
-    <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.9}>
+    <TouchableOpacity
+      style={styles.card}
+      onPress={onPress}
+      activeOpacity={0.9}
+      accessibilityRole="button"
+      accessibilityLabel={recipe.title}
+    >
       <RecipeImage source={cardImageSource} style={styles.cardImage} placeholderStyle={styles.cardImage} />
       <LinearGradient
         colors={['transparent', 'rgba(0,0,0,0.7)']}
@@ -206,6 +220,8 @@ function HorizontalSection({ title, data, onRecipePress, onSectionPress }: Horiz
         style={styles.sectionHeader}
         onPress={() => onSectionPress?.(title)}
         activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={title}
       >
         <Text style={styles.sectionTitle}>{title}</Text>
         {Platform.OS === 'ios' ? (
@@ -1228,6 +1244,36 @@ export function RecipeListScreen() {
       window.alert(copy('This photo could not be opened. Try another image.', '无法打开这张照片，请尝试其他图片。'));
     }
   };
+  const handleFridgePhotoDrop = useCallback((images: DroppedImageFile[]) => {
+    const uris = images.map((image) => image.uri).slice(0, 4);
+    if (uris.length > 0) {
+      navigation.navigate('AIModal', { images: uris });
+    }
+  }, [navigation]);
+  const handleFridgePhotoDropError = useCallback((code: ImageDropErrorCode) => {
+    if (code === 'size') {
+      window.alert(copy('That image is too large. Please choose one under 15 MB.', '图片太大了，请选择小于 15 MB 的图片。'));
+    } else if (code === 'type' || code === 'empty') {
+      window.alert(copy('Please drop an image file (JPG, PNG, WebP, GIF).', '请拖入图片文件（JPG、PNG、WebP、GIF）。'));
+    }
+  }, [copy]);
+  const fridgeDropOverlay = (
+    <View style={{ flex: 1, borderRadius: 24, backgroundColor: 'rgba(24,62,48,0.14)', alignItems: 'center', justifyContent: 'center', padding: 8 }}>
+      <Text style={{ color: '#183e30', fontWeight: '700', fontSize: 13, textAlign: 'center' }}>
+        {copy('Drop photo to ask AI', '松开即可让 AI 识别')}
+      </Text>
+    </View>
+  );
+  const renderFridgePhotoAction = (selected: boolean) => (
+    <ImageDropZone
+      style={{ borderRadius: 24 }}
+      onDropImages={handleFridgePhotoDrop}
+      onDropError={handleFridgePhotoDropError}
+      overlay={fridgeDropOverlay}
+    >
+      <Action label={copy('＋  Add fridge photo','＋  上传冰箱照片')} selected={selected} onPress={addFridgePhoto}/>
+    </ImageDropZone>
+  );
   const desktopScrollRef = React.useRef<ScrollView>(null);
   useFocusEffect(
     useCallback(() => {
@@ -1262,7 +1308,7 @@ export function RecipeListScreen() {
               <Text style={desk.text}>{copy('Start with a photo or tell me what you have.', '上传照片，或告诉我手边有哪些食材。')}</Text>
             </View>
             <Action label={copy('✦  Ask AI','✦  问 AI')} onPress={()=>navigation.navigate('AIModal')}/>
-            <Action label={copy('＋  Add fridge photo','＋  上传冰箱照片')} selected onPress={addFridgePhoto}/>
+            {renderFridgePhotoAction(true)}
           </View>
           {editorPick && (
             <TouchableOpacity accessibilityRole="button" onPress={() => handleRecipePress(editorPick)}
@@ -1347,7 +1393,7 @@ export function RecipeListScreen() {
               {copy('What’s in your fridge?', '冰箱里有什么？')}
             </Text>
             <View style={desk.row}>
-              <Action label={copy('＋ Add fridge photo','＋ 上传冰箱照片')} selected onPress={addFridgePhoto}/>
+              {renderFridgePhotoAction(true)}
               <Action label={copy('Ask AI','问 AI')} onPress={()=>navigation.navigate('AIModal')}/>
             </View>
           </View>
@@ -1432,6 +1478,7 @@ const styles = StyleSheet.create({
   featuredTitle: {
     color: Colors.surface,
     fontSize: 26,
+    lineHeight: 32,
     fontWeight: '700',
   },
   featuredMeta: {
@@ -1452,8 +1499,9 @@ const styles = StyleSheet.create({
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 44,
     paddingHorizontal: Spacing.md,
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.xs,
     gap: Spacing.xs,
   },
   sectionTitle: {

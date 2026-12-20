@@ -35,8 +35,10 @@ import { BlurView } from 'expo-blur';
 import { useTranslation } from 'react-i18next';
 import { Colors, Spacing, BorderRadius, Typography } from '../constants';
 import { BlurScreenWrapper, useBlurHeaderHeight } from '../components/BlurScreenWrapper';
+import { RecipeImage } from '../components/RecipeImage';
 import { useBlurTabBarHeight } from '../navigation/BlurTabBar';
 import { useQueue, type QueueItem } from '../context/QueueContext';
+import { useToast } from '../context/ToastContext';
 import type { Recipe, RootStackParamList, RootTabParamList } from '../types';
 import { isAIRecipeId } from '../services/localAIRecipes';
 import { getPopularRecipes } from '../services/api/popularRecipesApi';
@@ -54,24 +56,24 @@ function formatTime(minutes: number): string {
   return `${minutes}m`;
 }
 
-function formatRelativeTime(timestamp: number): string {
+function formatRelativeTime(timestamp: number, locale: string, isZh: boolean): string {
   const now = Date.now();
   const diff = now - timestamp;
   const minutes = Math.floor(diff / 60000);
   const hours = Math.floor(diff / 3600000);
   const days = Math.floor(diff / 86400000);
 
-  if (minutes < 1) return 'Just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  if (hours < 24) return `${hours}h ago`;
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days}d ago`;
+  if (minutes < 1) return isZh ? '刚刚' : 'Just now';
+  if (minutes < 60) return isZh ? `${minutes} 分钟前` : `${minutes}m ago`;
+  if (hours < 24) return isZh ? `${hours} 小时前` : `${hours}h ago`;
+  if (days === 1) return isZh ? '昨天' : 'Yesterday';
+  if (days < 7) return isZh ? `${days} 天前` : `${days}d ago`;
 
   const date = new Date(timestamp);
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
-function formatScheduledTime(timestamp: number): string {
+function formatScheduledTime(timestamp: number, locale: string, isZh: boolean): string {
   const now = new Date();
   const scheduled = new Date(timestamp);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -79,22 +81,22 @@ function formatScheduledTime(timestamp: number): string {
   tomorrow.setDate(tomorrow.getDate() + 1);
   const scheduledDay = new Date(scheduled.getFullYear(), scheduled.getMonth(), scheduled.getDate());
 
-  const timeStr = scheduled.toLocaleTimeString('en-US', {
-    hour: 'numeric',
+  const timeStr = scheduled.toLocaleTimeString(locale, {
+    hour: isZh ? '2-digit' : 'numeric',
     minute: '2-digit',
-    hour12: true
+    hour12: !isZh
   });
 
   if (scheduledDay.getTime() === today.getTime()) {
-    return `Today at ${timeStr}`;
+    return isZh ? `今天 ${timeStr}` : `Today at ${timeStr}`;
   } else if (scheduledDay.getTime() === tomorrow.getTime()) {
-    return `Tomorrow at ${timeStr}`;
+    return isZh ? `明天 ${timeStr}` : `Tomorrow at ${timeStr}`;
   } else {
-    const dateStr = scheduled.toLocaleDateString('en-US', {
+    const dateStr = scheduled.toLocaleDateString(locale, {
       month: 'short',
       day: 'numeric'
     });
-    return `${dateStr} at ${timeStr}`;
+    return isZh ? `${dateStr} ${timeStr}` : `${dateStr} at ${timeStr}`;
   }
 }
 
@@ -155,6 +157,7 @@ export function PlanScreen() {
     };
   }, [desktop]);
   const { queue, addToQueue, rescheduleQueueItem, restoreQueueItem, removeFromQueueById } = useQueue();
+  const { showToast } = useToast();
   const [viewMode, setViewMode] = useState<ViewMode>('upcoming');
   const [isTransitioning, setIsTransitioning] = useState(false);
   const pendingScrollToBottom = useRef(false);
@@ -402,8 +405,21 @@ export function PlanScreen() {
 
   const handleDeleteItem = useCallback((itemId: string, recipeId: string, addedAt: number) => {
     swipeableRefs.current.get(itemId)?.close();
+    const removed = queue.find(
+      (entry) => entry.recipe.id === recipeId && entry.addedAt === addedAt
+    );
     removeFromQueueById(recipeId, addedAt);
-  }, [removeFromQueueById]);
+    if (removed) {
+      showToast({
+        title: copy('Removed from plan', '已从周计划移除'),
+        subtitle: removed.recipe.title,
+        icon: 'queue',
+        duration: 4500,
+        actionLabel: copy('Undo', '撤销'),
+        onAction: () => restoreQueueItem(removed),
+      });
+    }
+  }, [removeFromQueueById, queue, showToast, copy, restoreQueueItem]);
 
   const renderRightActions = useCallback((
     _progress: RNAnimated.AnimatedInterpolation<number>,
@@ -422,6 +438,8 @@ export function PlanScreen() {
       <RNAnimated.View style={[styles.deleteActionContainer, { transform: [{ translateX }] }]}>
         <TouchableOpacity
           style={styles.deleteAction}
+          accessibilityRole="button"
+          accessibilityLabel={copy('Remove meal from plan', '从计划移除这顿饭')}
           onPress={() => handleDeleteItem(itemId, recipeId, addedAt)}
         >
           {Platform.OS === 'ios' ? (
@@ -442,9 +460,11 @@ export function PlanScreen() {
     const itemId = `${recipe.id}-${addedAt}`;
 
     // Show scheduled time if available, otherwise show when it was added
+    const isZh = i18n.language.startsWith('zh');
+    const locale = isZh ? 'zh-CN' : 'en-NZ';
     const timeLabel = scheduledFor
-      ? formatScheduledTime(scheduledFor)
-      : formatRelativeTime(addedAt);
+      ? formatScheduledTime(scheduledFor, locale, isZh)
+      : formatRelativeTime(addedAt, locale, isZh);
 
     return (
       <Swipeable
@@ -470,10 +490,14 @@ export function PlanScreen() {
             style={styles.recipeRow}
             onPress={() => handleRecipePress(recipe)}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={recipe.title}
           >
-            <Image
-              source={recipe.localImage || { uri: recipe.image }}
+            <RecipeImage
+              source={recipe.localImage || (recipe.image ? { uri: recipe.image } : null)}
               style={styles.recipeImage}
+              placeholderStyle={styles.recipeImage}
+              placeholderLabel={recipe.title}
             />
             <View style={styles.recipeInfo}>
               <View style={styles.timeRow}>
@@ -482,12 +506,13 @@ export function PlanScreen() {
                   <Text style={styles.doneBadge}>{i18n.language.startsWith('zh') ? '已完成' : 'Done'}</Text>
                 )}
               </View>
-              <Text style={styles.recipeTitle} numberOfLines={Platform.OS === 'web' ? 2 : 1} ellipsizeMode="middle">{recipe.title}</Text>
+              <Text style={styles.recipeTitle} numberOfLines={2} ellipsizeMode="tail">{recipe.title}</Text>
               <View style={styles.actionRow}>
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={copy('Start cooking ', '开始烹饪') + recipe.title}
                   style={styles.playButton}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   onPress={() => handlePlayPress(recipe)}
                   activeOpacity={0.7}
                 >
@@ -497,13 +522,6 @@ export function PlanScreen() {
                     <View style={styles.playIcon} />
                   )}
                   <Text style={styles.playButtonText}>{formatTime(totalTime)}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.ellipsisButton} activeOpacity={0.7}>
-                  {Platform.OS === 'ios' ? (
-                    <SymbolView name="ellipsis" size={18} tintColor="#CFCFCF" />
-                  ) : (
-                    <Text style={styles.ellipsisText}>•••</Text>
-                  )}
                 </TouchableOpacity>
               </View>
             </View>
@@ -627,11 +645,11 @@ export function PlanScreen() {
                 font: 'inherit',
               },
             },
-            h('span', { style: { textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 8.5, opacity: 0.7 } }, date.toLocaleDateString(locale, { weekday: 'short' })),
+            h('span', { style: { textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 10, opacity: 0.75 } }, date.toLocaleDateString(locale, { weekday: 'short' })),
             h('strong', { style: { fontFamily: 'Georgia, serif', fontSize: inColumn ? 13 : 15, fontWeight: 500, lineHeight: '16px' } }, String(date.getDate())),
             inColumn
               ? null
-              : h('span', { style: { fontSize: 9, opacity: 0.65 } }, isTodayCell ? (slotPassed ? copy('Passed', '已过') : copy('Today', '今天')) : date.toLocaleDateString(locale, { month: 'short' }))
+              : h('span', { style: { fontSize: 10, opacity: 0.75 } }, isTodayCell ? (slotPassed ? copy('Passed', '已过') : copy('Today', '今天')) : date.toLocaleDateString(locale, { month: 'short' }))
           );
         })
       );
@@ -1118,7 +1136,7 @@ export function PlanScreen() {
                                     'span',
                                     {
                                       style: {
-                                        fontSize: 7.5,
+                                        fontSize: 9,
                                         fontWeight: 700,
                                         letterSpacing: 0.3,
                                         textTransform: 'uppercase',
@@ -1394,6 +1412,7 @@ const styles = StyleSheet.create({
   },
   recipeInfo: {
     flex: 1,
+    minWidth: 0,
   },
   timeRow: {
     flexDirection: 'row',
@@ -1431,6 +1450,7 @@ const styles = StyleSheet.create({
   playButton: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 32,
     backgroundColor: '#E5E5EA',
     paddingHorizontal: Spacing.sm + 2,
     paddingVertical: Spacing.xs + 2,

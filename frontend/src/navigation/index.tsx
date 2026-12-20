@@ -5,6 +5,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import { View, ActivityIndicator, Text } from 'react-native';
 import { RecipeListScreen } from '../screens/RecipeListScreen';
 import { RecipeDetailScreen } from '../screens/RecipeDetailScreen';
@@ -50,6 +51,7 @@ const RootStack = createNativeStackNavigator<RootStackParamList>();
 
 function AuthLandingScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { t } = useTranslation();
   const [isChecking, setIsChecking] = useState(true);
 
   useEffect(() => {
@@ -80,9 +82,9 @@ function AuthLandingScreen() {
 
   if (isChecking) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" />
-        <Text style={{ marginTop: 10 }}>正在檢查登入狀態...</Text>
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10 }}>
+        <ActivityIndicator size="large" color="#007A55" />
+        <Text accessibilityLiveRegion="polite" style={{ color: '#1c1c1e' }}>{t('checkingSession')}</Text>
       </View>
     );
   }

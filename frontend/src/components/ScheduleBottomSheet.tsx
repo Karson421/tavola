@@ -11,20 +11,29 @@ import BottomSheet, { BottomSheetScrollView, BottomSheetBackdrop } from '@gorhom
 import type { BottomSheetBackdropProps } from '@gorhom/bottom-sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import WheelPicker from '@quidone/react-native-wheel-picker';
+import { useTranslation } from 'react-i18next';
 import { Colors, Spacing, BorderRadius, Typography } from '../constants';
 
 const ITEM_HEIGHT = 48;
 
-// Format date as "Fri 2 Jun" (no comma)
-function formatDateLabel(date: Date): string {
-  const weekday = date.toLocaleDateString('en-US', { weekday: 'short' });
+// Format date as "Fri 2 Jun" (en) or "6月2日 周五" (zh)
+function formatDateLabel(date: Date, locale: string, isZh: boolean): string {
+  const weekday = date.toLocaleDateString(locale, { weekday: 'short' });
+  if (isZh) {
+    return `${date.getMonth() + 1}月${date.getDate()}日 ${weekday}`;
+  }
   const day = date.getDate();
-  const month = date.toLocaleDateString('en-US', { month: 'short' });
+  const month = date.toLocaleDateString(locale, { month: 'short' });
   return `${weekday} ${day} ${month}`;
 }
 
 // Generate date options for the next 30 days
-function generateDateOptions(): { label: string; value: Date }[] {
+function generateDateOptions(
+  locale: string,
+  isZh: boolean,
+  todayLabel: string,
+  tomorrowLabel: string
+): { label: string; value: Date }[] {
   const options: { label: string; value: Date }[] = [];
   const today = new Date();
 
@@ -34,11 +43,11 @@ function generateDateOptions(): { label: string; value: Date }[] {
 
     let label: string;
     if (i === 0) {
-      label = 'Today';
+      label = todayLabel;
     } else if (i === 1) {
-      label = 'Tomorrow';
+      label = tomorrowLabel;
     } else {
-      label = formatDateLabel(date);
+      label = formatDateLabel(date, locale, isZh);
     }
 
     options.push({ label, value: date });
@@ -72,14 +81,26 @@ interface ScheduleBottomSheetProps {
 export function ScheduleBottomSheet({ isVisible, onClose, onSchedule }: ScheduleBottomSheetProps) {
   const bottomSheetRef = useRef<BottomSheet>(null);
   const insets = useSafeAreaInsets();
+  const { t, i18n } = useTranslation();
+  const isZh = i18n.language.startsWith('zh');
+  const locale = isZh ? 'zh-CN' : 'en-NZ';
 
-  const dateOptions = useMemo(() => generateDateOptions(), []);
+  const dateOptions = useMemo(
+    () =>
+      generateDateOptions(
+        locale,
+        isZh,
+        t('queue.schedule.today'),
+        t('queue.schedule.tomorrow')
+      ),
+    [locale, isZh, t]
+  );
   const hourOptions = useMemo(() => generateHourOptions(), []);
   const minuteOptions = useMemo(() => generateMinuteOptions(), []);
   const ampmOptions = useMemo(() => [
-    { value: 0, label: 'AM' },
-    { value: 1, label: 'PM' },
-  ], []);
+    { value: 0, label: t('queue.schedule.am') },
+    { value: 1, label: t('queue.schedule.pm') },
+  ], [t]);
 
   // Get current time for initial state
   const now = new Date();
@@ -125,26 +146,30 @@ export function ScheduleBottomSheet({ isVisible, onClose, onSchedule }: Schedule
     return selectedHour24 === now.getHours() && selectedMinuteIndex === now.getMinutes();
   }, [selectedDateIndex, getSelected24Hour, selectedMinuteIndex]);
 
-  // Format time for button text (e.g., "3:30 PM")
+  // Format time for button text (e.g., "3:30 PM" / "下午3:30")
   const formatTime = useCallback(() => {
     const hour12 = selectedHourIndex + 1;
     const minute = String(selectedMinuteIndex).padStart(2, '0');
-    const ampm = selectedAmPmIndex === 0 ? 'AM' : 'PM';
+    const ampm = selectedAmPmIndex === 0
+      ? t('queue.schedule.am')
+      : t('queue.schedule.pm');
+    if (isZh) return `${ampm}${hour12}:${minute}`;
     return `${hour12}:${minute} ${ampm}`;
-  }, [selectedHourIndex, selectedMinuteIndex, selectedAmPmIndex]);
+  }, [selectedHourIndex, selectedMinuteIndex, selectedAmPmIndex, t, isZh]);
 
   // Get button text
   const buttonText = useMemo(() => {
-    if (isNow || isTimeInPast) return 'Cook now';
-
-    const dateLabel = selectedDateIndex === 0
-      ? 'today'
-      : selectedDateIndex === 1
-        ? 'tomorrow'
-        : formatDateLabel(dateOptions[selectedDateIndex].value);
-
-    return `Start ${dateLabel} at ${formatTime()}`;
-  }, [isNow, isTimeInPast, selectedDateIndex, dateOptions, formatTime]);
+    if (isNow || isTimeInPast) return t('queue.schedule.cookNow');
+    const time = formatTime();
+    if (selectedDateIndex === 0) {
+      return t('queue.schedule.startToday', { time });
+    }
+    if (selectedDateIndex === 1) {
+      return t('queue.schedule.startTomorrow', { time });
+    }
+    const dateLabel = formatDateLabel(dateOptions[selectedDateIndex].value, locale, isZh);
+    return t('queue.schedule.startOn', { date: dateLabel, time });
+  }, [isNow, isTimeInPast, selectedDateIndex, dateOptions, formatTime, t, locale, isZh]);
 
   // Convert date options to wheel picker format
   const datePickerData = useMemo(() =>
@@ -222,7 +247,7 @@ export function ScheduleBottomSheet({ isVisible, onClose, onSchedule }: Schedule
               contentContainerStyle={[styles.contentContainer, { paddingBottom: insets.bottom || Spacing.md }]}
               scrollEnabled={false}
             >
-              <Text style={styles.title}>Ready by</Text>
+              <Text style={styles.title} accessibilityRole="header">{t('queue.schedule.readyBy')}</Text>
 
               <View style={styles.pickersCenterWrapper}>
                 <View style={styles.pickersContainer}>
@@ -279,6 +304,7 @@ export function ScheduleBottomSheet({ isVisible, onClose, onSchedule }: Schedule
               </View>
 
               <TouchableOpacity
+              accessibilityRole="button"
               style={styles.cookNowButton}
               onPress={handleSchedule}
               activeOpacity={0.8}

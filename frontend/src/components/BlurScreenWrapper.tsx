@@ -6,6 +6,7 @@ import MaskedView from '@react-native-masked-view/masked-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { easeGradient } from 'react-native-easing-gradient';
 import { useNavigation } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import { ChevronLeft } from 'lucide-react-native';
 import { Colors, Spacing } from '../constants';
 
@@ -27,9 +28,11 @@ interface BlurScreenWrapperProps {
   hideHeader?: boolean;
 }
 
-export function BlurScreenWrapper({ title, children, showBackButton = false, headerLeft, headerCenter, headerRight, headerTransparent = false, headerBackground, backButtonColor, backButtonLabel = 'Back', hideHeader = false }: BlurScreenWrapperProps) {
+export function BlurScreenWrapper({ title, children, showBackButton = false, headerLeft, headerCenter, headerRight, headerTransparent = false, headerBackground, backButtonColor, backButtonLabel, hideHeader = false }: BlurScreenWrapperProps) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
+  const { t } = useTranslation();
+  const resolvedBackButtonLabel = backButtonLabel ?? t('back');
   const headerTotalHeight = HEADER_HEIGHT + insets.top;
   const blurHeight = headerTotalHeight + BLUR_EXTRA;
   const resolvedBackButtonColor = backButtonColor || Colors.primary;
@@ -96,7 +99,7 @@ export function BlurScreenWrapper({ title, children, showBackButton = false, hea
             {headerLeft ? (
               <View style={[styles.headerSide, !headerCenter && !title && styles.headerSideExpanded]}>{headerLeft}</View>
             ) : showBackButton ? (
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel={backButtonLabel} style={styles.headerSide} onPress={() => navigation.goBack()}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={resolvedBackButtonLabel} style={styles.headerSide} onPress={() => navigation.goBack()}>
                 <ChevronLeft size={28} color={resolvedBackButtonColor} />
               </TouchableOpacity>
             ) : (

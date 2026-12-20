@@ -15,6 +15,7 @@ import {
   type RouteProp,
 } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTranslation } from 'react-i18next';
 import type { RootStackParamList } from '../types';
 
 const ink = '#173e31',
@@ -66,6 +67,7 @@ function Action({
 }
 type Timer = { step: number; seconds: number; end: number };
 export function StepPlaybackScreen() {
+  const { t } = useTranslation();
   const navigation = useNavigation();
   const { recipe } =
     useRoute<RouteProp<RootStackParamList, 'StepPlayback'>>().params;
@@ -197,8 +199,8 @@ export function StepPlaybackScreen() {
   if (!count)
     return (
       <View style={styles.page}>
-        <Text>No instructions for this recipe.</Text>
-        <Action label="Back to recipe" onPress={() => navigation.goBack()} />
+        <Text>{t('recipes.stepPlayback.noInstructions')}</Text>
+        <Action label={t('recipes.stepPlayback.backToRecipe')} onPress={() => navigation.goBack()} />
       </View>
     );
   const rail = (
@@ -216,7 +218,7 @@ export function StepPlaybackScreen() {
         />
       )}
       <View style={styles.row}>
-        {['Steps', 'Ingredients'].map((label, i) => (
+        {[t('recipes.stepPlayback.steps'), t('recipes.stepPlayback.ingredients')].map((label, i) => (
           <Pressable
             key={label}
             accessibilityRole="button"
@@ -224,6 +226,8 @@ export function StepPlaybackScreen() {
             onPress={() => setList(!!i)}
             style={{
               paddingVertical: 12,
+              minHeight: 44,
+              justifyContent: 'center',
               borderBottomColor: ink,
               borderBottomWidth: list === !!i ? 2 : 0,
             }}
@@ -263,7 +267,7 @@ export function StepPlaybackScreen() {
                 key={i}
                 accessibilityRole="button"
                 accessibilityState={{ selected: i === index }}
-                accessibilityLabel={'Step ' + (i + 1)}
+                accessibilityLabel={t('recipes.stepPlayback.stepLabel', { number: i + 1 })}
                 onLayout={(e) => {
                   offsets.current[i] = e.nativeEvent.layout.y;
                 }}
@@ -305,7 +309,7 @@ export function StepPlaybackScreen() {
         }}
       >
         <View style={[styles.row, { justifyContent: 'space-between' }]}>
-          <Action label="←  Recipe" onPress={() => navigation.goBack()} />
+          <Action label={t('recipes.stepPlayback.back')} onPress={() => navigation.goBack()} />
           <Text
             numberOfLines={2}
             style={{
@@ -319,7 +323,8 @@ export function StepPlaybackScreen() {
           </Text>
           {wide && (
             <Text style={{ color: muted }}>
-              {awake ? 'Screen awake  ·  ' : ''}← → Navigate Esc Exit
+              {awake ? `${t('recipes.stepPlayback.screenAwake')}  ·  ` : ''}
+              {t('recipes.stepPlayback.keyboardHint')}
             </Text>
           )}
         </View>
@@ -353,7 +358,7 @@ export function StepPlaybackScreen() {
                 }}
               >
                 <Text style={styles.label}>
-                  STEP {num(index + 1)} / {num(count)}
+                  {t('recipes.stepPlayback.stepCounter', { current: num(index + 1), total: num(count) })}
                 </Text>
                 <Text
                   accessibilityLiveRegion="polite"
@@ -375,16 +380,16 @@ export function StepPlaybackScreen() {
                       }
                       style={{ color: ink, fontWeight: '600', fontSize: 20 }}
                     >
-                      Step {timer.step + 1} ·{' '}
+                      {t('recipes.stepPlayback.timerStep', { number: timer.step + 1 })} ·{' '}
                       {timer.seconds
                         ? num(Math.floor(timer.seconds / 60)) +
                           ':' +
                           num(timer.seconds % 60)
-                        : 'Time’s up'}
+                        : t('recipes.stepPlayback.timeUp')}
                     </Text>
                     {!!timer.seconds && (
                       <Action
-                        label={timer.end ? 'Pause' : 'Resume'}
+                        label={timer.end ? t('recipes.stepPlayback.pause') : t('recipes.stepPlayback.resume')}
                         onPress={() =>
                           setTimer({
                             ...timer,
@@ -395,17 +400,17 @@ export function StepPlaybackScreen() {
                         }
                       />
                     )}
-                    <Action label="Clear" onPress={() => setTimer(null)} />
+                    <Action label={t('recipes.stepPlayback.clear')} onPress={() => setTimer(null)} />
                   </View>
                 ) : seconds > 0 ? (
                   <View style={styles.row}>
                     <Action
-                      label={
-                        'Start timer · ' +
-                        num(Math.floor(seconds / 60)) +
-                        ':' +
-                        num(seconds % 60)
-                      }
+                      label={t('recipes.stepPlayback.startTimer', {
+                        time:
+                          num(Math.floor(seconds / 60)) +
+                          ':' +
+                          num(seconds % 60),
+                      })}
                       onPress={() =>
                         setTimer({
                           step: index,
@@ -425,7 +430,7 @@ export function StepPlaybackScreen() {
                       gap: 8,
                     }}
                   >
-                    <Text style={styles.label}>UP NEXT</Text>
+                    <Text style={styles.label}>{t('recipes.stepPlayback.upNext')}</Text>
                     <Text
                       numberOfLines={2}
                       style={{ fontSize: 16, lineHeight: 24, color: muted }}
@@ -439,13 +444,13 @@ export function StepPlaybackScreen() {
             </ScrollView>
             <View style={[styles.row, { justifyContent: 'space-between' }]}>
               <Action
-                label="Previous"
+                label={t('recipes.stepPlayback.previous')}
                 disabled={!ready || index === 0}
                 onPress={() => move(index - 1)}
               />
               {wide && index > 0 && (
                 <Action
-                  label="Start over"
+                  label={t('recipes.stepPlayback.startOver')}
                   onPress={() => {
                     setTimer(null);
                     move(0);
@@ -455,7 +460,7 @@ export function StepPlaybackScreen() {
               <Action
                 primary
                 disabled={!ready}
-                label={index === count - 1 ? 'Finish' : 'Next step  →'}
+                label={index === count - 1 ? t('recipes.stepPlayback.finish') : t('recipes.stepPlayback.nextStep')}
                 onPress={() =>
                   index === count - 1 ? void finish() : move(index + 1)
                 }

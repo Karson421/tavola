@@ -94,6 +94,8 @@ export function GroceryReviewBottomSheet({
       <Reanimated.View style={[styles.deleteActionContainer, animatedStyle]}>
         <TouchableOpacity
           style={styles.deleteAction}
+          accessibilityRole="button"
+          accessibilityLabel={`Remove ${items[index]?.name ?? 'item'}`}
           onPress={() => handleRemove(index)}
         >
           {Platform.OS === 'ios' ? (

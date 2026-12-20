@@ -18,6 +18,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Typography, ComponentSize } from '../constants';
 import { BlurScreenWrapper, useBlurHeaderHeight } from '../components/BlurScreenWrapper';
+import { ImageDropZone, type DroppedImageFile, type ImageDropErrorCode } from '../components/ImageDropZone';
 import { useGrocery } from '../context/GroceryContext';
 import { standardizeIngredientName } from '../utils/ingredientStandardizer';
 
@@ -144,6 +145,7 @@ function PictureIdentifyScreen() {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [ingredients, setIngredients] = useState<EditableIngredient[] | null>(null);
   const [message, setMessage] = useState('Ready when you are. Capture or upload a photo to begin.');
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isComparing, setIsComparing] = useState(false);
 
@@ -162,12 +164,25 @@ function PictureIdentifyScreen() {
 
   const identifyIngredients = async (uri: string) => {
     setIsLoading(true);
+    setPhotoError(null);
     setMessage('Scanning for ingredients...');
 
     try {
-      const base64 = await FileSystem.readAsStringAsync(uri, {
-        encoding: 'base64' as any,
-      });
+      let base64: string;
+      if (Platform.OS === 'web') {
+        const blob = await (await fetch(uri)).blob();
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Could not read image'));
+          reader.readAsDataURL(blob);
+        });
+        base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      } else {
+        base64 = await FileSystem.readAsStringAsync(uri, {
+          encoding: 'base64' as any,
+        });
+      }
 
       const response = await fetch(GEMINI_ENDPOINT, {
         method: 'POST',
@@ -268,6 +283,22 @@ function PictureIdentifyScreen() {
       const uri = result.assets[0].uri;
       setImageUri(uri);
       await identifyIngredients(uri);
+    }
+  };
+
+  const handleDropImage = async (images: DroppedImageFile[]) => {
+    if (isLoading) return;
+    const image = images[0];
+    if (!image) return;
+    setImageUri(image.uri);
+    await identifyIngredients(image.uri);
+  };
+
+  const handleDropImageError = (code: ImageDropErrorCode) => {
+    if (code === 'size') {
+      setPhotoError('That image is too large. Please choose one under 15 MB.');
+    } else if (code === 'type' || code === 'empty') {
+      setPhotoError('Please drop an image file (JPG, PNG, WebP, GIF).');
     }
   };
 
@@ -467,10 +498,23 @@ function PictureIdentifyScreen() {
             </View>
           </View>
 
-          <View style={styles.panel}>
+          <ImageDropZone
+            style={styles.panel}
+            activeStyle={styles.panelDropActive}
+            onDropImages={handleDropImage}
+            onDropError={handleDropImageError}
+            disabled={isLoading}
+            multiple={false}
+            overlay={
+              <View style={styles.dropOverlay}>
+                <Text style={styles.dropOverlayTitle}>Drop the photo to scan ingredients</Text>
+              </View>
+            }
+          >
             <Text style={styles.panelTitle}>Choose a photo</Text>
             <Text style={styles.panelSubtitle}>
               Use your camera for a new shot or pick an image from your gallery. Clear, close images return the best results.
+              {Platform.OS === 'web' ? ' You can also drag an image file here.' : ''}
             </Text>
             <View style={styles.buttonRow}>
               <TouchableOpacity
@@ -488,7 +532,10 @@ function PictureIdentifyScreen() {
                 <Text style={styles.secondaryLabel}>Upload image</Text>
               </TouchableOpacity>
             </View>
-          </View>
+            {photoError ? (
+              <Text style={[styles.panelSubtitle, { color: Colors.error }]} accessibilityLiveRegion="polite">{photoError}</Text>
+            ) : null}
+          </ImageDropZone>
 
           {imageUri && (
             <View style={styles.previewCard}>
@@ -634,6 +681,24 @@ const styles = StyleSheet.create({
   panelTitle: {
     ...Typography.title2,
     color: Colors.text,
+  },
+  panelDropActive: {
+    borderWidth: 2,
+    borderColor: '#F7945F',
+    backgroundColor: '#FFF8F2',
+  },
+  dropOverlay: {
+    flex: 1,
+    borderRadius: BorderRadius.xl,
+    backgroundColor: 'rgba(247,148,95,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.md,
+  },
+  dropOverlayTitle: {
+    ...Typography.bodyBold,
+    color: '#8a4a1f',
+    textAlign: 'center',
   },
   panelSubtitle: {
     ...Typography.body,

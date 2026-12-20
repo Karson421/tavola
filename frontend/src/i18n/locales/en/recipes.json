@@ -52,5 +52,33 @@
   "nextStep": "Next Step",
   "finishCooking": "Finish Cooking",
   "importFromUrl": "Import from URL",
-  "generateWithAI": "Generate with AI"
+  "generateWithAI": "Generate with AI",
+  "stepPlayback": {
+    "noInstructions": "No instructions for this recipe.",
+    "backToRecipe": "Back to recipe",
+    "steps": "Steps",
+    "ingredients": "Ingredients",
+    "stepLabel": "Step {{number}}",
+    "stepCounter": "STEP {{current}} / {{total}}",
+    "screenAwake": "Screen awake",
+    "keyboardHint": "← → Navigate · Esc Exit",
+    "timeUp": "Time’s up",
+    "timerStep": "Step {{number}}",
+    "pause": "Pause",
+    "resume": "Resume",
+    "clear": "Clear",
+    "startTimer": "Start timer · {{time}}",
+    "upNext": "UP NEXT",
+    "back": "←  Recipe",
+    "previous": "Previous",
+    "startOver": "Start over",
+    "finish": "Finish",
+    "nextStep": "Next step  →"
+  },
+  "portionSheet": {
+    "amount": "Amount",
+    "one": "{{count}} portion",
+    "many": "{{count}} portions"
+  },
+  "viewGroceries": "View list"
 }

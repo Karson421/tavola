@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { ConfirmationBottomSheet } from './ConfirmationBottomSheet';
 
 interface ClearGroceryBottomSheetProps {
@@ -14,12 +15,13 @@ export function ClearGroceryBottomSheet({
   onClose,
   onClear,
 }: ClearGroceryBottomSheetProps) {
+  const { t } = useTranslation();
   return (
     <ConfirmationBottomSheet
       isVisible={isVisible}
-      title="Clear Groceries"
-      subtitle={`${itemCount} item${itemCount !== 1 ? 's' : ''} will be removed from your grocery list.`}
-      confirmButtonText="Clear All"
+      title={t('grocery.clearTitle')}
+      subtitle={t(itemCount === 1 ? 'grocery.clearSubtitleOne' : 'grocery.clearSubtitleMany', { count: itemCount })}
+      confirmButtonText={t('grocery.clearConfirm')}
       onClose={onClose}
       onConfirm={onClear}
     />

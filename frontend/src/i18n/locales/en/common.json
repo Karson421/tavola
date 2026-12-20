@@ -36,5 +36,14 @@
   "signIn": "Sign In",
   "signOut": "Sign Out",
   "notSet": "Not set",
-  "none": "None"
+  "none": "None",
+  "checkingSession": "Checking sign-in status...",
+  "kitchenUnavailable": "We couldn't open your kitchen. Your saved data is still here.",
+  "tryAgain": "Try again",
+  "removePhoto": "Remove photo",
+  "photoDropHint": "Drag an image here, or click to choose from your files",
+  "photoDropActive": "Drop the image to upload",
+  "photoDropInvalid": "Please choose an image file (JPG, PNG, WebP, GIF).",
+  "photoDropTooLarge": "That image is too large. Please choose one under {{size}} MB.",
+  "photoDropFailed": "That image could not be opened. Try another file."
 }

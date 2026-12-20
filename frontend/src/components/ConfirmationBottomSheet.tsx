@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import BottomSheet, { BottomSheetScrollView, BottomSheetBackdrop } from '@gorhom/bottom-sheet';
 import type { BottomSheetBackdropProps } from '@gorhom/bottom-sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { Colors, Spacing, BorderRadius, Typography } from '../constants';
 
 interface ConfirmationBottomSheetProps {
@@ -27,12 +28,14 @@ export function ConfirmationBottomSheet({
   title,
   subtitle,
   confirmButtonText,
-  cancelButtonText = 'Nevermind',
+  cancelButtonText,
   onClose,
   onConfirm,
 }: ConfirmationBottomSheetProps) {
   const bottomSheetRef = useRef<BottomSheet>(null);
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
+  const resolvedCancelText = cancelButtonText ?? t('cancel');
 
   useEffect(() => {
     if (isVisible) {
@@ -91,6 +94,7 @@ export function ConfirmationBottomSheet({
             <Text style={styles.subtitle}>{subtitle}</Text>
 
             <TouchableOpacity
+              accessibilityRole="button"
               style={styles.confirmButton}
               onPress={handleConfirm}
               activeOpacity={0.8}
@@ -99,11 +103,12 @@ export function ConfirmationBottomSheet({
             </TouchableOpacity>
 
             <TouchableOpacity
+              accessibilityRole="button"
               style={styles.cancelButton}
               onPress={onClose}
               activeOpacity={0.7}
             >
-              <Text style={styles.cancelButtonText}>{cancelButtonText}</Text>
+              <Text style={styles.cancelButtonText}>{resolvedCancelText}</Text>
             </TouchableOpacity>
           </BottomSheetScrollView>
         </BottomSheet>

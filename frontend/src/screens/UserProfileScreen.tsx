@@ -428,7 +428,10 @@ export function UserProfileScreen() {
                 <Section title="Demo">
                   <MenuItem icon={SignOut} sfSymbol="arrow.counterclockwise" title="Reset demo"
                     onPress={async () => {
-                      if (!window.confirm('Clear your demo favorites, history, grocery list and meal plan? AI limits stay the same.')) return;
+                      if (!window.confirm(copy(
+                        'Clear your demo favorites, history, grocery list and meal plan? AI limits stay the same.',
+                        '清空演示中的收藏、浏览历史、购物清单和周计划？AI 额度保持不变。'
+                      ))) return;
                       const keys = await AsyncStorage.getAllKeys();
                       const demoKeys = keys.filter(key => USER_SCOPED_STORAGE_PATTERN.test(key));
                       if (demoKeys.length > 0) {

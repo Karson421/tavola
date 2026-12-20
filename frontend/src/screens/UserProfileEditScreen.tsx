@@ -102,7 +102,7 @@ export function UserProfileEditScreen() {
       });
     } catch (error) {
       console.error('[UserProfileEdit] load profile failed', error);
-      Alert.alert(t('common.error'), t('profile.fetchError'));
+      Alert.alert(t('error'), t('profile.fetchError'));
     } finally {
       setLoading(false);
     }
@@ -134,7 +134,7 @@ export function UserProfileEditScreen() {
     const googleId = getGoogleId();
 
     if (!token || userId === DEFAULT_USER_ID) {
-      Alert.alert(t('common.error'), t('profile.notSignedIn'));
+      Alert.alert(t('error'), t('profile.notSignedIn'));
       return;
     }
 
@@ -160,7 +160,7 @@ export function UserProfileEditScreen() {
       navigation.goBack();
     } catch (error) {
       console.error('[UserProfileEdit] save failed', error);
-      Alert.alert(t('common.error'), t('registration.alerts.saveFailedMessage'));
+      Alert.alert(t('error'), t('registration.alerts.saveFailedMessage'));
     } finally {
       setSaving(false);
     }

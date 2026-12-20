@@ -52,5 +52,33 @@
   "nextStep": "下一步",
   "finishCooking": "完成烹饪",
   "importFromUrl": "从链接导入",
-  "generateWithAI": "AI 生成食谱"
+  "generateWithAI": "AI 生成食谱",
+  "stepPlayback": {
+    "noInstructions": "这道食谱还没有步骤说明。",
+    "backToRecipe": "返回食谱",
+    "steps": "步骤",
+    "ingredients": "食材",
+    "stepLabel": "第 {{number}} 步",
+    "stepCounter": "步骤 {{current}} / {{total}}",
+    "screenAwake": "屏幕常亮",
+    "keyboardHint": "← → 切换步骤 · Esc 退出",
+    "timeUp": "时间到",
+    "timerStep": "第 {{number}} 步",
+    "pause": "暂停",
+    "resume": "继续",
+    "clear": "清除",
+    "startTimer": "开始计时 · {{time}}",
+    "upNext": "下一步",
+    "back": "←  食谱",
+    "previous": "上一步",
+    "startOver": "从头开始",
+    "finish": "完成",
+    "nextStep": "下一步  →"
+  },
+  "portionSheet": {
+    "amount": "份量",
+    "one": "{{count}} 份",
+    "many": "{{count}} 份"
+  },
+  "viewGroceries": "查看清单"
 }

@@ -8,5 +8,17 @@
     "pastTitle": "No past items",
     "pastSubtitle": "Completed recipes will appear here"
   },
-  "browseRecipes": "Browse Recipes"
+  "browseRecipes": "Browse Recipes",
+  "schedule": {
+    "readyBy": "Ready by",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "cookNow": "Cook now",
+    "startToday": "Start today at {{time}}",
+    "startTomorrow": "Start tomorrow at {{time}}",
+    "startOn": "Start {{date}} at {{time}}",
+    "am": "AM",
+    "pm": "PM",
+    "scheduleFor": "Schedule"
+  }
 }

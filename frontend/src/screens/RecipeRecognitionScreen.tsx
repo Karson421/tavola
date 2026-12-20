@@ -11,6 +11,12 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { BlurScreenWrapper, useBlurHeaderHeight } from '../components/BlurScreenWrapper';
+import {
+  ImageDropZone,
+  readFileAsBase64,
+  type DroppedImageFile,
+  type ImageDropErrorCode,
+} from '../components/ImageDropZone';
 
 type RecipeResult = {
   title?: string;
@@ -170,6 +176,7 @@ export function RecipeRecognitionScreen() {
   const [result, setResult] = useState<RecipeResult | null>(null);
   const [rawJson, setRawJson] = useState<string>('');
   const [loading, setLoading] = useState(false);
+  const [dropError, setDropError] = useState<string | null>(null);
 
   const [permissionStatus, requestPermission] = ImagePicker.useCameraPermissions();
 
@@ -186,6 +193,31 @@ export function RecipeRecognitionScreen() {
       }
     }
     return true;
+  }
+
+  async function handleDropImage(images: DroppedImageFile[]) {
+    if (loading) return;
+    const image = images[0];
+    if (!image) return;
+    try {
+      setDropError(null);
+      setResult(null);
+      setRawJson('');
+      setImageUri(image.uri);
+      const base64 = await readFileAsBase64(image.file);
+      await runRecognition(base64);
+    } catch (err: any) {
+      console.error(err);
+      setDropError(err?.message || 'That image could not be read. Please try another file.');
+    }
+  }
+
+  function handleDropImageError(code: ImageDropErrorCode) {
+    setDropError(
+      code === 'size'
+        ? 'That image is too large. Please choose one under 15 MB.'
+        : 'Please drop an image file (JPG, PNG, WebP, GIF).'
+    );
   }
 
   async function handlePickFromLibrary() {
@@ -323,15 +355,32 @@ export function RecipeRecognitionScreen() {
     <BlurScreenWrapper title="Recipe Identify">
       <View style={[styles.container, { paddingTop: headerHeight }]}>
         {/* Top buttons */}
-        <View style={styles.buttonRow}>
-          <TouchableOpacity style={styles.button} onPress={handleTakePhoto}>
-            <Text style={styles.buttonText}>Take Photo</Text>
-          </TouchableOpacity>
+        <ImageDropZone
+          style={styles.dropZone}
+          activeStyle={styles.dropZoneActive}
+          onDropImages={handleDropImage}
+          onDropError={handleDropImageError}
+          disabled={loading}
+          multiple={false}
+          overlay={
+            <View style={styles.dropOverlay}>
+              <Text style={styles.dropOverlayTitle}>Drop the recipe photo to recognize it</Text>
+            </View>
+          }
+        >
+          <View style={styles.buttonRow}>
+            <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]} onPress={handleTakePhoto} disabled={loading}>
+              <Text style={styles.buttonText}>Take Photo</Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity style={styles.buttonSecondary} onPress={handlePickFromLibrary}>
-            <Text style={styles.buttonText}>Pick from Gallery</Text>
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity style={[styles.buttonSecondary, loading && styles.buttonDisabled]} onPress={handlePickFromLibrary} disabled={loading}>
+              <Text style={styles.buttonText}>Pick from Gallery</Text>
+            </TouchableOpacity>
+          </View>
+          {dropError ? (
+            <Text style={styles.dropError} accessibilityLiveRegion="polite">{dropError}</Text>
+          ) : null}
+        </ImageDropZone>
 
         {/* Image preview */}
         {imageUri && (
@@ -375,10 +424,42 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     marginTop: 8,
   },
+  dropZone: {
+    borderRadius: 16,
+  },
+  dropZoneActive: {
+    borderWidth: 2,
+    borderColor: '#417550',
+    backgroundColor: '#eef4e8',
+  },
+  dropOverlay: {
+    flex: 1,
+    borderRadius: 16,
+    backgroundColor: 'rgba(65,117,80,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+  },
+  dropOverlayTitle: {
+    color: '#173e31',
+    fontWeight: '700',
+    fontSize: 15,
+    textAlign: 'center',
+  },
+  dropError: {
+    color: '#b42318',
+    fontSize: 13,
+    marginBottom: 8,
+  },
+  buttonDisabled: {
+    opacity: 0.5,
+  },
   button: {
     flex: 1,
     backgroundColor: '#222',
     paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 999,
     alignItems: 'center',
     marginRight: 6,
@@ -387,6 +468,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#555',
     paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 999,
     alignItems: 'center',
     marginLeft: 6,

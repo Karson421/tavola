@@ -5,5 +5,13 @@
     "subtitle": "Add recipes to your queue first",
     "goToQueue": "Go to Queue"
   },
-  "merged": "merged"
+  "merged": "merged",
+  "clearTitle": "Clear groceries",
+  "clearSubtitleOne": "{{count}} item will be removed from your grocery list.",
+  "clearSubtitleMany": "{{count}} items will be removed from your grocery list.",
+  "clearConfirm": "Clear all",
+  "addIngredientsTitle": "Add ingredients",
+  "addIngredientsSubtitleOne": "{{count}} ingredient will be added to your grocery list.",
+  "addIngredientsSubtitleMany": "{{count}} ingredients will be added to your grocery list.",
+  "addToGroceriesConfirm": "Add to groceries"
 }

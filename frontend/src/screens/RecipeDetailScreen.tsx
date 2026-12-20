@@ -77,29 +77,29 @@ function formatQuantity(quantity: number): string {
   return rounded.toString();
 }
 
-function formatScheduledTimeShort(date: Date): string {
+function formatScheduledTimeShort(date: Date, locale: string, isZh: boolean): string {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);
   const scheduledDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
-  const timeStr = date.toLocaleTimeString('en-US', {
-    hour: 'numeric',
+  const timeStr = date.toLocaleTimeString(locale, {
+    hour: isZh ? '2-digit' : 'numeric',
     minute: '2-digit',
-    hour12: true
+    hour12: !isZh
   });
 
   if (scheduledDay.getTime() === today.getTime()) {
-    return `Today at ${timeStr}`;
+    return isZh ? `今天 ${timeStr}` : `Today at ${timeStr}`;
   } else if (scheduledDay.getTime() === tomorrow.getTime()) {
-    return `Tomorrow at ${timeStr}`;
+    return isZh ? `明天 ${timeStr}` : `Tomorrow at ${timeStr}`;
   } else {
-    const dateStr = date.toLocaleDateString('en-US', {
+    const dateStr = date.toLocaleDateString(locale, {
       month: 'short',
       day: 'numeric'
     });
-    return `${dateStr} at ${timeStr}`;
+    return isZh ? `${dateStr} ${timeStr}` : `${dateStr} at ${timeStr}`;
   }
 }
 
@@ -224,7 +224,7 @@ export function RecipeDetailScreen() {
     } catch (error) {
       console.error('Failed to toggle favorite', error);
       showToast({
-        title: t('common.error'),
+        title: t('error'),
       });
     } finally {
       setFavoriteLoading(false);
@@ -306,13 +306,14 @@ export function RecipeDetailScreen() {
     } else {
       // Scheduled - add to queue with scheduled time
       addToQueue(recipe, date);
+      const isZh = i18n.language.startsWith('zh');
       showToast({
         title: t('recipes.addedToQueue'),
-        subtitle: formatScheduledTimeShort(date),
+        subtitle: formatScheduledTimeShort(date, isZh ? 'zh-CN' : 'en-NZ', isZh),
         icon: 'calendar',
       });
     }
-  }, [navigation, recipe, addToQueue, showToast, t]);
+  }, [navigation, recipe, addToQueue, showToast, t, i18n.language]);
 
   const handlePortionPress = useCallback(() => {
     setIsPortionSheetVisible(true);
@@ -323,25 +324,44 @@ export function RecipeDetailScreen() {
   }, []);
 
   const handleComparePantryPress = useCallback(async () => {
-    // Request camera permission
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') return;
+    try {
+      if (Platform.OS === 'web') {
+        // On web, let the user pick a photo from files (drag-and-drop also works in the AI screen).
+        const result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          quality: 0.8,
+        });
+        if (!result.canceled && result.assets[0]) {
+          navigation.navigate('AIModal', {
+            recipe,
+            images: [result.assets[0].uri],
+            autoSendPrompt: 'comparePantry',
+          });
+        }
+        return;
+      }
+      // Request camera permission
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') return;
 
-    // Open camera directly
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      allowsEditing: false,
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets[0]) {
-      // Navigate to AI modal with recipe, photo
-      // Use special marker 'comparePantry' to trigger compare pantry mode
-      navigation.navigate('AIModal', {
-        recipe,
-        images: [result.assets[0].uri],
-        autoSendPrompt: 'comparePantry',
+      // Open camera directly
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.8,
       });
+
+      if (!result.canceled && result.assets[0]) {
+        // Navigate to AI modal with recipe, photo
+        // Use special marker 'comparePantry' to trigger compare pantry mode
+        navigation.navigate('AIModal', {
+          recipe,
+          images: [result.assets[0].uri],
+          autoSendPrompt: 'comparePantry',
+        });
+      }
+    } catch (error) {
+      console.warn('Failed to pick pantry photo', error);
     }
   }, [navigation, recipe]);
 
@@ -427,9 +447,12 @@ export function RecipeDetailScreen() {
       title: t('recipes.addedToGroceries'),
       subtitle: t('recipes.ingredientsCount', { count: recipe.ingredients.length }),
       emoji: '🛒',
+      duration: 4500,
+      actionLabel: t('recipes.viewGroceries'),
+      onAction: () => navigation.navigate('MainTabs', { screen: 'Groceries' } as never),
     });
     setIsAddIngredientsSheetVisible(false);
-  }, [recipe.ingredients, recipe.title, getGroceryEntry, addMultipleToGrocery, showToast, t]);
+  }, [recipe.ingredients, recipe.title, getGroceryEntry, addMultipleToGrocery, showToast, t, navigation]);
 
   const totalTime = (recipe.prepTime || 0) + (recipe.cookTime || 0);
   const caloriesLabel = formatCalories(recipe);
@@ -510,7 +533,7 @@ export function RecipeDetailScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
                 onPress={() => navigation.goBack()}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 2, height: 40, paddingLeft: 8, paddingRight: 14, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1, borderStyle: 'solid', borderColor: '#dfe6da' }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 2, height: 44, paddingLeft: 8, paddingRight: 14, borderRadius: 22, backgroundColor: '#fff', borderWidth: 1, borderStyle: 'solid', borderColor: '#dfe6da' }}
               >
                 <ChevronLeft size={18} color="#204938" />
                 <Text style={{ color: '#204938', fontSize: 13, fontWeight: '600' }}>{i18n.language.startsWith('zh') ? '返回' : 'Back'}</Text>
@@ -524,7 +547,7 @@ export function RecipeDetailScreen() {
               accessibilityLabel={isFavorite ? (i18n.language.startsWith('zh') ? '取消收藏' : 'Remove from saved') : (i18n.language.startsWith('zh') ? '收藏食谱' : 'Save recipe')}
               onPress={handleToggleFavorite}
               disabled={favoriteLoading}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 7, height: 40, paddingHorizontal: 15, borderRadius: 20, backgroundColor: isFavorite ? '#fff1f1' : '#fff', borderWidth: 1, borderStyle: 'solid', borderColor: isFavorite ? '#f2c9cb' : '#dfe6da' }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 7, height: 44, paddingHorizontal: 15, borderRadius: 22, backgroundColor: isFavorite ? '#fff1f1' : '#fff', borderWidth: 1, borderStyle: 'solid', borderColor: isFavorite ? '#f2c9cb' : '#dfe6da' }}
             >
               <Heart size={17} color={isFavorite ? '#d64545' : '#204938'} weight={isFavorite ? 'fill' : 'regular'} />
               <Text style={{ color: isFavorite ? '#b23a3a' : '#204938', fontSize: 13, fontWeight: '600' }}>
@@ -653,13 +676,17 @@ export function RecipeDetailScreen() {
                         {i18n.language.startsWith('zh') ? '已加入周计划' : 'Added to your week plan'}
                       </Text>
                       <Text style={{ color: '#5d7263', fontSize: 13, marginTop: 2 }}>
-                        {formatScheduledTimeShort(scheduledAt)}
+                        {formatScheduledTimeShort(
+                          scheduledAt,
+                          i18n.language.startsWith('zh') ? 'zh-CN' : 'en-NZ',
+                          i18n.language.startsWith('zh')
+                        )}
                       </Text>
                     </View>
                     <TouchableOpacity
                       accessibilityRole="button"
                       onPress={() => navigation.navigate('MainTabs', { screen: 'Planner' } as never)}
-                      style={{ paddingHorizontal: 16, minHeight: 40, borderRadius: 20, backgroundColor: '#204938', justifyContent: 'center', alignItems: 'center' }}
+                      style={{ paddingHorizontal: 16, minHeight: 44, borderRadius: 22, backgroundColor: '#204938', justifyContent: 'center', alignItems: 'center' }}
                     >
                       <Text style={{ color: '#fffdf5', fontWeight: '600', fontSize: 13 }}>
                         {i18n.language.startsWith('zh') ? '查看周计划 →' : 'View week plan →'}
@@ -668,7 +695,7 @@ export function RecipeDetailScreen() {
                     <TouchableOpacity
                       accessibilityRole="button"
                       onPress={() => { setScheduled(false); setScheduledAt(null); }}
-                      style={{ paddingHorizontal: 14, minHeight: 40, borderRadius: 20, backgroundColor: '#eef1e7', justifyContent: 'center', alignItems: 'center' }}
+                      style={{ paddingHorizontal: 14, minHeight: 44, borderRadius: 22, backgroundColor: '#eef1e7', justifyContent: 'center', alignItems: 'center' }}
                     >
                       <Text style={{ color: '#204938', fontWeight: '600', fontSize: 13 }}>
                         {i18n.language.startsWith('zh') ? '再安排一次' : 'Plan another'}
@@ -726,10 +753,10 @@ export function RecipeDetailScreen() {
                             aria-pressed={active}
                             onClick={() => { setPlanTime(preset.time); setPlanError(''); }}
                             style={{
-                              padding: '7px 13px', borderRadius: 999,
+                              padding: '0px 14px', minHeight: 44, borderRadius: 999,
                               border: active ? '1px solid #204938' : '1px solid #dde4d8',
                               background: active ? '#eef1e7' : '#fff',
-                              color: '#204938', cursor: 'pointer', font: 'inherit', fontSize: 12, fontWeight: 600,
+                              color: '#204938', cursor: 'pointer', font: 'inherit', fontSize: 13, fontWeight: 600,
                             }}
                           >
                             {preset.label} · {preset.time}
@@ -743,7 +770,7 @@ export function RecipeDetailScreen() {
                           type="time"
                           value={planTime}
                           onChange={(event) => { setPlanTime(event.target.value); setPlanError(''); }}
-                          style={{ padding: '7px 10px', borderRadius: 10, border: '1px solid #dde4d8', background: '#faf9f4', color: '#204938', font: 'inherit', fontSize: 13 }}
+                          style={{ padding: '7px 10px', minHeight: 44, boxSizing: 'border-box', borderRadius: 10, border: '1px solid #dde4d8', background: '#faf9f4', color: '#204938', font: 'inherit', fontSize: 13 }}
                         />
                       </label>
                     </View>
@@ -771,7 +798,7 @@ export function RecipeDetailScreen() {
                         accessibilityLabel={language.startsWith('zh') ? '减少份量' : 'Decrease portions'}
                         onPress={() => setPortions((prev) => Math.max(1, prev - 1))}
                         disabled={portions <= 1}
-                        style={{paddingHorizontal: 8, paddingVertical: 2, opacity: portions <= 1 ? 0.35 : 1}}
+                        style={{minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: portions <= 1 ? 0.35 : 1}}
                       >
                         <Text style={[styles.portionText, {fontSize: 20}]}>−</Text>
                       </TouchableOpacity>
@@ -783,7 +810,7 @@ export function RecipeDetailScreen() {
                         accessibilityLabel={language.startsWith('zh') ? '增加份量' : 'Increase portions'}
                         onPress={() => setPortions((prev) => Math.min(12, prev + 1))}
                         disabled={portions >= 12}
-                        style={{paddingHorizontal: 8, paddingVertical: 2, opacity: portions >= 12 ? 0.35 : 1}}
+                        style={{minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: portions >= 12 ? 0.35 : 1}}
                       >
                         <Text style={[styles.portionText, {fontSize: 20}]}>+</Text>
                       </TouchableOpacity>
@@ -843,6 +870,7 @@ export function RecipeDetailScreen() {
                       style={styles.viewAllGradient}
                     />
                     <TouchableOpacity
+                      accessibilityRole="button"
                       style={styles.viewAllButton}
                       onPress={() => {
                         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -868,7 +896,11 @@ export function RecipeDetailScreen() {
                     )}
                     <Text style={styles.addIngredientsText}>{t('recipes.addIngredients')}</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.comparePantryButton} onPress={handleComparePantryPress}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    style={styles.comparePantryButton}
+                    onPress={handleComparePantryPress}
+                  >
                     {Platform.OS === 'ios' ? (
                       <SymbolView name="refrigerator" size={20} tintColor={Colors.text} />
                     ) : (
@@ -922,8 +954,8 @@ export function RecipeDetailScreen() {
 const styles = StyleSheet.create({
   // Favorite button in header
   favoriteButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -960,12 +992,15 @@ const styles = StyleSheet.create({
   heroTitle: {
     color: Colors.surface,
     fontSize: 28,
+    lineHeight: 34,
     fontWeight: '700',
     marginBottom: Spacing.md,
   },
   metaRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    rowGap: 6,
   },
   metaItem: {
     flexDirection: 'row',
@@ -1022,6 +1057,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    minHeight: 44,
   },
   portionText: {
     color: Colors.text,
@@ -1064,7 +1100,10 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   addToGroceryButton: {
-    padding: Spacing.xs,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   viewAllOverlay: {
     marginTop: -68,

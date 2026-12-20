@@ -1,5 +1,5 @@
 import React, { useEffect, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import { View, Text, StyleSheet, Platform, TouchableOpacity } from 'react-native';
 import { FullWindowOverlay } from 'react-native-screens';
 import Animated, {
   useSharedValue,
@@ -21,6 +21,8 @@ interface ToastItemProps {
   icon?: 'calendar' | 'check' | 'queue' | 'heart';
   emoji?: string;
   duration?: number;
+  actionLabel?: string;
+  onAction?: () => void;
   zIndex: number;
   onHide: (id: string) => void;
 }
@@ -32,6 +34,8 @@ function ToastItem({
   icon = 'calendar',
   emoji,
   duration = 2500,
+  actionLabel,
+  onAction,
   zIndex,
   onHide,
 }: ToastItemProps) {
@@ -140,6 +144,21 @@ function ToastItem({
             <Text style={styles.title}>{title}</Text>
             {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
           </View>
+          {actionLabel && onAction ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={actionLabel}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={styles.actionButton}
+              onPress={() => {
+                cancelHide();
+                onAction();
+                hide();
+              }}
+            >
+              <Text style={styles.actionLabel}>{actionLabel}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </BlurView>
     </Animated.View>
@@ -153,6 +172,8 @@ export interface ToastData {
   icon?: 'calendar' | 'check' | 'queue' | 'heart';
   emoji?: string;
   duration?: number;
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 interface ToastContainerProps {
@@ -176,6 +197,8 @@ export function ToastContainer({ toasts, onHide }: ToastContainerProps) {
           icon={toast.icon}
           emoji={toast.emoji}
           duration={toast.duration}
+          actionLabel={toast.actionLabel}
+          onAction={toast.onAction}
           zIndex={index}
           onHide={onHide}
         />
@@ -361,6 +384,19 @@ const styles = StyleSheet.create({
     ...Typography.footnote,
     color: Colors.textSecondary,
     marginTop: 1,
+  },
+  actionButton: {
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: Spacing.sm,
+    marginLeft: Spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionLabel: {
+    ...Typography.callout,
+    fontWeight: '700',
+    color: '#007A55',
   },
   emojiIcon: {
     fontSize: 24,

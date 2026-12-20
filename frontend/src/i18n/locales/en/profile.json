@@ -87,5 +87,10 @@
       "baking": "Baking & Bread",
       "snacks": "Snacks/Side Dish"
     }
+  },
+  "favorites": {
+    "emptyHint": "Tap the heart on any recipe to save it here.",
+    "empty": "No favorite recipes yet",
+    "title": "Favorites"
   }
 }

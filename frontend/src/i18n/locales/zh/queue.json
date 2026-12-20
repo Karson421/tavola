@@ -8,5 +8,17 @@
     "pastTitle": "没有历史记录",
     "pastSubtitle": "已完成的食谱将显示在这里"
   },
-  "browseRecipes": "浏览食谱"
+  "browseRecipes": "浏览食谱",
+  "schedule": {
+    "readyBy": "开始时间",
+    "today": "今天",
+    "tomorrow": "明天",
+    "cookNow": "现在开始烹饪",
+    "startToday": "今天 {{time}} 开始",
+    "startTomorrow": "明天 {{time}} 开始",
+    "startOn": "{{date}} {{time}} 开始",
+    "am": "上午",
+    "pm": "下午",
+    "scheduleFor": "安排时间"
+  }
 }

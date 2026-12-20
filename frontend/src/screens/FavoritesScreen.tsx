@@ -3,10 +3,10 @@ import {
   View,
   Text,
   FlatList,
-  Image,
   TouchableOpacity,
   StyleSheet,
   Dimensions,
+  ActivityIndicator,
   type ImageSourcePropType,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -16,6 +16,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useTranslation } from 'react-i18next';
 import { Colors, Spacing, BorderRadius, Typography } from '../constants';
 import { BlurScreenWrapper, useBlurHeaderHeight } from '../components/BlurScreenWrapper';
+import { RecipeImage } from '../components/RecipeImage';
 import type { RootStackParamList, Recipe } from '../types';
 import {buildApiUrl} from '../config/api';
 import {getAuthTokenAsync} from '../services/session';
@@ -48,8 +49,14 @@ function GridRecipeCard({ recipe, onPress }: GridRecipeCardProps) {
   const totalTime = (recipe.prepTime || 0) + (recipe.cookTime || 0);
 
   return (
-    <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.9}>
-      <Image source={imageSource} style={styles.cardImage} />
+    <TouchableOpacity
+      style={styles.card}
+      onPress={onPress}
+      activeOpacity={0.9}
+      accessibilityRole="button"
+      accessibilityLabel={recipe.title}
+    >
+      <RecipeImage source={imageSource} style={styles.cardImage} placeholderStyle={styles.cardImage} />
       <LinearGradient
         colors={['transparent', 'rgba(0,0,0,0.7)']}
         style={styles.cardGradient}
@@ -129,15 +136,19 @@ export function FavoritesScreen() {
   const headerHeight = useBlurHeaderHeight();
   const insets = useSafeAreaInsets();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   // Load favorites when screen comes into focus
   useFocusEffect(
     useCallback(() => {
-      loadFavorites();
+      void loadFavorites();
     }, [])
   );
 
   const loadFavorites = async () => {
+    setLoading(true);
+    setLoadError(false);
     try {
       const local = await getLocalFavorites();
       const token = await getAuthTokenAsync();
@@ -170,6 +181,9 @@ export function FavoritesScreen() {
       setRecipes(favoriteRecipes.filter((r): r is Recipe => r !== null));
     } catch (error) {
       console.error('Failed to load favorites:', error);
+      setLoadError(true);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -184,7 +198,7 @@ export function FavoritesScreen() {
 
   return (
     <BlurScreenWrapper
-      title={t('profile.quickCards.favorites', { defaultValue: 'Favorites' })}
+      title={t('profile.favorites.title', { defaultValue: t('profile.quickCards.favorites') })}
       showBackButton
       backButtonColor={Colors.text}
     >
@@ -206,9 +220,36 @@ export function FavoritesScreen() {
         )}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>
-              {t('favorites.empty', { defaultValue: 'No favorite recipes yet' })}
-            </Text>
+            {loading ? (
+              <ActivityIndicator size="large" color={Colors.primary} />
+            ) : loadError ? (
+              <>
+                <Text style={styles.emptyTitle}>{t('error')}</Text>
+                <Text style={styles.emptyText}>
+                  {t('profile.fetchError')}
+                </Text>
+                <TouchableOpacity style={styles.emptyButton} onPress={() => void loadFavorites()} accessibilityRole="button">
+                  <Text style={styles.emptyButtonText}>{t('retry')}</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <Text style={styles.emptyEmoji}>♡</Text>
+                <Text style={styles.emptyTitle}>
+                  {t('profile.favorites.empty', { defaultValue: 'No favorite recipes yet' })}
+                </Text>
+                <Text style={styles.emptyText}>
+                  {t('profile.favorites.emptyHint', { defaultValue: 'Tap the heart on any recipe to save it here.' })}
+                </Text>
+                <TouchableOpacity
+                  style={styles.emptyButton}
+                  onPress={() => navigation.navigate('MainTabs', { screen: 'Discover' } as never)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.emptyButtonText}>{t('browseRecipes')}</Text>
+                </TouchableOpacity>
+              </>
+            )}
           </View>
         }
       />
@@ -294,5 +335,32 @@ const styles = StyleSheet.create({
   emptyText: {
     ...Typography.subhead,
     color: Colors.textSecondary,
+    textAlign: 'center',
+    paddingHorizontal: Spacing.lg,
+  },
+  emptyEmoji: {
+    fontSize: 40,
+    color: Colors.textSecondary,
+    marginBottom: Spacing.xs,
+  },
+  emptyTitle: {
+    ...Typography.title1,
+    color: Colors.text,
+    marginBottom: Spacing.xs,
+    textAlign: 'center',
+  },
+  emptyButton: {
+    marginTop: Spacing.md,
+    minHeight: 44,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: BorderRadius.round,
+    backgroundColor: Colors.text,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyButtonText: {
+    ...Typography.subhead,
+    fontWeight: '600',
+    color: Colors.surface,
   },
 });

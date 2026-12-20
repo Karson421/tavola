@@ -96,15 +96,22 @@ function buildQueueFromServer(
     if (scheduledAt === null) continue;
     const createdAt = parseServerTime(item.createdAt) ?? scheduledAt;
     const existingLocal = queue.find((entry) => entry.scheduledId === item.id);
+    // A reschedule that has not reached the server yet must survive a
+    // server refresh: keep the local optimistic value until it syncs.
+    const hasPendingLocalEdit =
+      existingLocal?.syncStatus === 'pending' &&
+      existingLocal.scheduledFor !== undefined;
     next.push({
       recipe: {...recipe, id: DEV_MODE ? recipe.id : item.recipeId},
       addedAt: existingLocal?.addedAt ?? createdAt,
-      scheduledFor: scheduledAt,
+      scheduledFor: hasPendingLocalEdit ? existingLocal.scheduledFor : scheduledAt,
       scheduledId: item.id,
       ownerUserId: item.userId,
-      serverUpdatedAt: item.updatedAt,
-      clientUpdatedAt: createdAt,
-      syncStatus: 'synced' as const,
+      serverUpdatedAt: hasPendingLocalEdit ? existingLocal.serverUpdatedAt : item.updatedAt,
+      clientUpdatedAt: hasPendingLocalEdit
+        ? existingLocal.clientUpdatedAt
+        : createdAt,
+      syncStatus: hasPendingLocalEdit ? 'pending' : ('synced' as const),
     });
   }
 
@@ -127,8 +134,12 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   const pendingDeletesRef = useRef<{ id: string; clientUpdatedAt: number }[]>([]);
   const pendingCreateDeletesRef = useRef(new Set<string>());
   const syncInFlightRef = useRef(false);
+  const syncRequestedRef = useRef(false);
   const createInFlightRef = useRef(new Set<string>());
+  const updateInFlightRef = useRef(new Set<string>());
   const refreshInFlightRef = useRef(false);
+  const queueRef = useRef<QueueItem[]>([]);
+  queueRef.current = queue;
 
   useEffect(() => {
     void loadQueue();
@@ -220,7 +231,10 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     refreshInFlightRef.current = true;
     try {
       const serverItems = await getScheduledRecipes();
-      setQueue((prev) => buildQueueFromServer(prev, serverItems));
+      // Items with a pending offline delete must not reappear from the server.
+      const pendingDeleteIds = new Set(pendingDeletesRef.current.map((entry) => entry.id));
+      const visibleServerItems = serverItems.filter((item) => !pendingDeleteIds.has(item.id));
+      setQueue((prev) => buildQueueFromServer(prev, visibleServerItems));
     } catch (error) {
       console.warn('Failed to refresh scheduled recipes:', error);
     } finally {
@@ -290,12 +304,17 @@ export function QueueProvider({ children }: { children: ReactNode }) {
             return entry;
           }
           found = true;
+          // If the user rescheduled while the create was in flight, keep the
+          // entry pending so the sync loop pushes the newer time right away.
+          const changedMidFlight =
+            entry.scheduledFor !== item.scheduledFor ||
+            (entry.clientUpdatedAt ?? 0) !== (item.clientUpdatedAt ?? 0);
           return {
             ...entry,
             scheduledId: created.id,
             ownerUserId: created.userId,
             serverUpdatedAt: created.updatedAt,
-            syncStatus: 'synced' as const,
+            syncStatus: changedMidFlight ? ('pending' as const) : ('synced' as const),
           };
         });
 
@@ -324,6 +343,70 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     }
   }, [requestScheduledDelete]);
 
+  const syncScheduledUpdate = useCallback(async (item: QueueItem): Promise<boolean> => {
+    if (!item.scheduledFor || !item.scheduledId) return false;
+    if (item.syncStatus === 'synced') return false;
+    const key = `${item.recipe.id}-${item.addedAt}`;
+    if (updateInFlightRef.current.has(key)) return false;
+
+    updateInFlightRef.current.add(key);
+    const scheduledId = item.scheduledId;
+    const clientUpdatedAt = item.clientUpdatedAt ?? Date.now();
+    try {
+      const updated = await updateScheduledRecipe({
+        id: scheduledId,
+        scheduledAt: new Date(item.scheduledFor).toISOString(),
+        clientUpdatedAt: new Date(clientUpdatedAt).toISOString(),
+      });
+      setQueue((prev) =>
+        prev.map((entry) => {
+          if (
+            entry.recipe.id !== item.recipe.id ||
+            entry.addedAt !== item.addedAt ||
+            entry.scheduledId !== scheduledId
+          ) {
+            return entry;
+          }
+          // A newer reschedule happened while this request was in flight.
+          if ((entry.clientUpdatedAt ?? 0) !== clientUpdatedAt) {
+            return entry;
+          }
+          return {
+            ...entry,
+            serverUpdatedAt: updated.updatedAt,
+            syncStatus: 'synced' as const,
+          };
+        })
+      );
+      return true;
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      console.warn('Failed to update scheduled recipe:', error);
+      if (status === 404 || status === 403) {
+        // The server entry is gone; recreate it as a pending create.
+        setQueue((prev) =>
+          prev.map((entry) =>
+            entry.recipe.id === item.recipe.id &&
+            entry.addedAt === item.addedAt &&
+            entry.scheduledId === scheduledId
+              ? {
+                  ...entry,
+                  scheduledId: undefined,
+                  serverUpdatedAt: undefined,
+                  syncStatus: 'pending' as const,
+                }
+              : entry
+          )
+        );
+        syncRequestedRef.current = true;
+      }
+      // Otherwise leave the item pending; the 30s retry loop will try again.
+      return false;
+    } finally {
+      updateInFlightRef.current.delete(key);
+    }
+  }, []);
+
   const flushPendingDeletes = useCallback(async () => {
     if (pendingDeletesRef.current.length === 0) return;
 
@@ -347,25 +430,49 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const syncScheduledChanges = useCallback(async () => {
-    if (syncInFlightRef.current) return;
+    if (syncInFlightRef.current) {
+      // Something changed while a sync pass is running: run another pass
+      // once it finishes so pending resolves are not left behind.
+      syncRequestedRef.current = true;
+      return;
+    }
     syncInFlightRef.current = true;
     try {
-      await flushPendingDeletes();
-      const pendingCreates = queue.filter(
-        (item) => item.scheduledFor && !item.scheduledId
-      );
-      let createdAny = false;
-      for (const item of pendingCreates) {
-        const created = await syncScheduledCreate(item);
-        if (created) createdAny = true;
-      }
-      if (createdAny) {
-        await refreshScheduledFromServer();
-      }
+      do {
+        syncRequestedRef.current = false;
+        await flushPendingDeletes();
+        const snapshot = queueRef.current;
+        const pendingCreates = snapshot.filter(
+          (item) => item.scheduledFor && !item.scheduledId
+        );
+        const pendingUpdates = snapshot.filter(
+          (item) =>
+            item.scheduledFor &&
+            !!item.scheduledId &&
+            item.syncStatus !== 'synced'
+        );
+        let createdAny = false;
+        for (const item of pendingCreates) {
+          const created = await syncScheduledCreate(item);
+          if (created) createdAny = true;
+        }
+        for (const item of pendingUpdates) {
+          await syncScheduledUpdate(item);
+        }
+        if (createdAny) {
+          await refreshScheduledFromServer();
+        }
+      } while (syncRequestedRef.current);
     } finally {
       syncInFlightRef.current = false;
+      syncRequestedRef.current = false;
     }
-  }, [queue, flushPendingDeletes, syncScheduledCreate, refreshScheduledFromServer]);
+  }, [
+    flushPendingDeletes,
+    syncScheduledCreate,
+    syncScheduledUpdate,
+    refreshScheduledFromServer,
+  ]);
 
   useEffect(() => {
     if (!queueLoaded || !pendingDeletesLoaded) return;
@@ -409,7 +516,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   }, [syncScheduledCreate]);
 
   const rescheduleQueueItem = useCallback((recipeId: string, addedAt: number, scheduledFor?: number) => {
-    const target = queue.find(
+    const target = queueRef.current.find(
       (item) => item.recipe.id === recipeId && item.addedAt === addedAt
     );
     if (!target) return;
@@ -419,7 +526,9 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       ...target,
       scheduledFor,
       clientUpdatedAt,
-      syncStatus: scheduledFor ? (target.scheduledId ? 'synced' : 'pending') : undefined,
+      // Stay pending until the server confirms the new time; the sync effect
+      // and the 30s retry loop keep retrying on failure.
+      syncStatus: scheduledFor ? 'pending' : undefined,
     };
 
     if (!scheduledFor && target.scheduledId) {
@@ -429,31 +538,15 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       void requestScheduledDelete(previousScheduledId);
     }
 
-    if (scheduledFor && target.scheduledId) {
-      const scheduledId = target.scheduledId;
-      void updateScheduledRecipe({
-        id: scheduledId,
-        scheduledAt: new Date(scheduledFor).toISOString(),
-        clientUpdatedAt: new Date(clientUpdatedAt).toISOString(),
-      })
-        .then((updated) => {
-          setQueue((prev) =>
-            prev.map((entry) =>
-              entry.recipe.id === recipeId && entry.addedAt === addedAt
-                ? { ...entry, serverUpdatedAt: updated.updatedAt, syncStatus: 'synced' as const }
-                : entry
-            )
-          );
-        })
-        .catch((error) => {
-          console.warn('Failed to update scheduled recipe:', error);
-        });
-    }
-
     setQueue((prev) => sortQueue(prev.map((entry) => (
       entry.recipe.id === recipeId && entry.addedAt === addedAt ? next : entry
     ))));
-  }, [queue, requestScheduledDelete]);
+
+    // If a sync pass is running, make sure it runs again to pick this up.
+    if (syncInFlightRef.current) {
+      syncRequestedRef.current = true;
+    }
+  }, [requestScheduledDelete]);
 
   const restoreQueueItem = useCallback((item: QueueItem) => {
     setQueue((prev) => {

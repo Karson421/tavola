@@ -41,6 +41,7 @@ import Markdown from 'react-native-markdown-display';
 import { useGrocery } from '../context/GroceryContext';
 import { useToast } from '../context/ToastContext';
 import { GroceryReviewBottomSheet } from '../components/GroceryReviewBottomSheet';
+import { ImageDropZone, type DroppedImageFile, type ImageDropErrorCode } from '../components/ImageDropZone';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -452,6 +453,7 @@ export function AIModalScreen() {
   const [inputText, setInputText] = useState('');
   const [inputFocused, setInputFocused] = useState(false);
   const [selectedImages, setSelectedImages] = useState<string[]>(initialImages || []);
+  const [attachError, setAttachError] = useState<string | null>(null);
   const autoSendTriggeredRef = useRef(false);
   const [inputHeight, setInputHeight] = useState(24);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -515,27 +517,52 @@ export function AIModalScreen() {
   }, []);
 
   const handleCameraPress = useCallback(async () => {
-    if (Platform.OS === 'web') {
-      const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.8});
-      if (!result.canceled) setSelectedImages(prev=>[...prev,result.assets[0].uri].slice(0,4));
-      return;
-    }
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') return;
+    setAttachError(null);
+    try {
+      if (Platform.OS === 'web') {
+        const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.8});
+        if (!result.canceled && result.assets[0]?.uri) {
+          setSelectedImages(prev => [...prev, result.assets[0].uri].slice(0, 4));
+        }
+        return;
+      }
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') return;
 
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.8,
-    });
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.8,
+      });
 
-    if (!result.canceled && result.assets[0]) {
-      setSelectedImages((prev) => [...prev, result.assets[0].uri].slice(0, 4));
+      if (!result.canceled && result.assets[0]) {
+        setSelectedImages((prev) => [...prev, result.assets[0].uri].slice(0, 4));
+      }
+    } catch {
+      setAttachError(copy('This photo could not be opened. Try another image.', '无法打开这张照片，请尝试其他图片。'));
     }
-  }, []);
+  }, [copy]);
+
+  const handleDropImages = useCallback((images: DroppedImageFile[]) => {
+    setAttachError(null);
+    const next = [...selectedImages, ...images.map((image) => image.uri)];
+    if (next.length > 4) {
+      setAttachError(copy('You can attach up to 4 photos.', '最多只能添加 4 张照片。'));
+    }
+    setSelectedImages(next.slice(0, 4));
+  }, [copy, selectedImages]);
+
+  const handleDropImageError = useCallback((code: ImageDropErrorCode) => {
+    if (code === 'type' || code === 'empty') {
+      setAttachError(copy('Please drop an image file (JPG, PNG, WebP, GIF).', '请拖入图片文件（JPG、PNG、WebP、GIF）。'));
+    } else if (code === 'size') {
+      setAttachError(copy('That image is too large. Please choose one under 15 MB.', '图片太大了，请选择小于 15 MB 的图片。'));
+    }
+  }, [copy]);
 
   const handleRemoveImage = useCallback((uri: string) => {
     setSelectedImages((prev) => prev.filter((img) => img !== uri));
+    setAttachError(null);
   }, []);
 
   // For inverted FlatList, we reverse the messages so newest appears at bottom
@@ -687,7 +714,7 @@ IMPORTANT: Respond with a grocery JSON block containing ONLY the missing ingredi
         if (idx !== -1) {
           updated[idx] = {
             ...updated[idx],
-            content: "Sorry, I couldn't process your request. Please try again.",
+            content: copy("Sorry, I couldn't process your request. Please try again.", '抱歉，没能处理你的请求，请再试一次。'),
             isThinking: false,
           };
         }
@@ -874,7 +901,7 @@ ${userContent || 'Tell me more about this recipe.'}`;
         if (idx !== -1) {
           updated[idx] = {
             ...updated[idx],
-            content: "Sorry, I couldn't process your request. Please try again.",
+            content: copy("Sorry, I couldn't process your request. Please try again.", '抱歉，没能处理你的请求，请再试一次。'),
             isThinking: false,
           };
         }
@@ -915,11 +942,14 @@ ${userContent || 'Tell me more about this recipe.'}`;
 
     // Show toast notification
     showToast({
-      title: 'Added to Grocery List',
-      subtitle: `${groceryItems.length} items`,
+      title: copy('Added to Grocery List', '已加入购物清单'),
+      subtitle: copy(
+        `${groceryItems.length} item${groceryItems.length === 1 ? '' : 's'}`,
+        `${groceryItems.length} 种食材`
+      ),
       icon: 'check',
     });
-  }, [addMultipleToGrocery, showToast]);
+  }, [addMultipleToGrocery, showToast, copy]);
 
   // Open grocery review modal
   const handleOpenGroceryReview = useCallback((messageId: string, groceryItems: AIGroceryItem[]) => {
@@ -1060,8 +1090,10 @@ ${userContent || 'Tell me more about this recipe.'}`;
               </View>
               <View style={styles.groceryCardFooter}>
                 <View style={styles.groceryCardFooterText}>
-                  <Text style={styles.groceryCardTitle}>{item.grocery.length} items to buy</Text>
-                  <Text style={styles.groceryCardSubtitle}>Tap to review</Text>
+                  <Text style={styles.groceryCardTitle}>
+                    {copy(`${item.grocery.length} item${item.grocery.length === 1 ? '' : 's'} to buy`, `需要购买 ${item.grocery.length} 种食材`)}
+                  </Text>
+                  <Text style={styles.groceryCardSubtitle}>{copy('Tap to review', '点击查看并确认')}</Text>
                 </View>
                 {isConfirmed ? (
                   <View style={styles.groceryConfirmBtn}>
@@ -1076,7 +1108,7 @@ ${userContent || 'Tell me more about this recipe.'}`;
                     style={styles.groceryConfirmBtn}
                     onPress={() => handleGroceryConfirm(item.id, item.grocery!)}
                   >
-                    <Text style={styles.groceryConfirmBtnText}>Confirm</Text>
+                    <Text style={styles.groceryConfirmBtnText}>{copy('Confirm', '确认')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -1085,7 +1117,7 @@ ${userContent || 'Tell me more about this recipe.'}`;
         })()}
       </View>
     );
-  }, [handleRecipePress, handleOpenGroceryReview, handleGroceryConfirm, handleMarkdownLinkPress, keyboardHeight, confirmedGroceryIds]);
+  }, [handleRecipePress, handleOpenGroceryReview, handleGroceryConfirm, handleMarkdownLinkPress, keyboardHeight, confirmedGroceryIds, copy]);
 
   const headerTotalHeight = HEADER_HEIGHT + insets.top;
   const headerBlurHeight = headerTotalHeight + GRADIENT_EXTRA;
@@ -1102,7 +1134,23 @@ ${userContent || 'Tell me more about this recipe.'}`;
   const bottomPadding = bottomOverlayHeight + scrollExtraPadding + keyboardHeight;
 
   return (
-    <View style={[styles.container,desktop && {width:'100%',maxWidth:960,alignSelf:'center',backgroundColor:'#faf9f4'}]}>
+    <ImageDropZone
+      style={[styles.container,desktop && {width:'100%',maxWidth:960,alignSelf:'center',backgroundColor:'#faf9f4'}]}
+      onDropImages={handleDropImages}
+      onDropError={handleDropImageError}
+      overlay={
+        <View style={{ flex: 1, backgroundColor: 'rgba(24,62,48,0.14)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: '#fffdf5', borderRadius: 18, paddingHorizontal: 24, paddingVertical: 18, borderWidth: 2, borderStyle: 'dashed', borderColor: '#204938', maxWidth: '100%' }}>
+            <Text style={{ color: '#183e30', fontWeight: '700', fontSize: 17, textAlign: 'center' }}>
+              {copy('Drop the image to attach it', '松开即可添加图片')}
+            </Text>
+            <Text style={{ color: '#486352', fontSize: 13, marginTop: 4, textAlign: 'center' }}>
+              {copy('Up to 4 photos per message', '每条消息最多 4 张照片')}
+            </Text>
+          </View>
+        </View>
+      }
+    >
       {/* Chat Area - full screen with padding for header and bottom */}
       <View style={styles.chatArea}>
         {isEmptyState ? (
@@ -1215,6 +1263,11 @@ ${userContent || 'Tell me more about this recipe.'}`;
                 </TouchableOpacity> : <Text>{copy('Email Karson via his portfolio to request more usage.','请通过作品集里的邮箱联系 Karson 增加额度。')}</Text>}
               </View>}
               {!limited && ready===false && <Text style={{color:'#81532a',padding:10}}>{copy('Live AI is unavailable. Explore sample recipes or preview a photo.', 'AI 暂不可用，可体验示例食谱或预览照片。')}</Text>}
+              {attachError ? (
+                <Text accessibilityLiveRegion="polite" style={{ color: '#b42318', paddingHorizontal: 12, paddingTop: 8, fontSize: 13 }}>
+                  {attachError}
+                </Text>
+              ) : null}
               <View style={[styles.inputContainer, inputFocused && styles.inputContainerFocused]}>
                 {/* Attached media row - recipe card and photos side by side */}
                 {(hasRecipe || hasImages) && (
@@ -1228,6 +1281,9 @@ ${userContent || 'Tell me more about this recipe.'}`;
                       <TouchableOpacity
                         style={styles.attachedRecipeCard}
                         onLongPress={() => setAttachedRecipe(null)}
+                        onPress={Platform.OS === 'web' ? () => setAttachedRecipe(null) : undefined}
+                        accessibilityRole="button"
+                        accessibilityLabel={copy('Remove attached recipe', '移除已附加的食谱')}
                         activeOpacity={0.9}
                       >
                         <Image
@@ -1235,6 +1291,9 @@ ${userContent || 'Tell me more about this recipe.'}`;
                           style={styles.attachedRecipeCardImage}
                         />
                         <Text style={styles.attachedRecipeCardTitle} numberOfLines={2}>{attachedRecipe.title}</Text>
+                        {Platform.OS === 'web' && (
+                          <Text style={{ position: 'absolute', top: 2, right: 2, color: 'white', backgroundColor: '#183e30', paddingHorizontal: 5, borderRadius: 12 }}>×</Text>
+                        )}
                       </TouchableOpacity>
                     )}
                     {/* Selected Images */}
@@ -1242,14 +1301,14 @@ ${userContent || 'Tell me more about this recipe.'}`;
                       <TouchableOpacity
                         key={i}
                         style={styles.selectedImageBox}
-                        accessibilityLabel="Remove photo"
+                        accessibilityLabel={copy('Remove photo', '移除照片')}
                         accessibilityRole="button"
                         onPress={Platform.OS==='web'?()=>handleRemoveImage(uri):undefined}
                         onLongPress={() => handleRemoveImage(uri)}
                         activeOpacity={0.9}
                       >
                         <Image source={{ uri }} style={styles.selectedImg} />
-                        {desktop && <Text style={{position:'absolute',top:2,right:2,color:'white',backgroundColor:'#183e30',paddingHorizontal:5,borderRadius:12}}>×</Text>}
+                        {Platform.OS === 'web' && <Text style={{position:'absolute',top:2,right:2,color:'white',backgroundColor:'#183e30',paddingHorizontal:5,borderRadius:12}}>×</Text>}
                       </TouchableOpacity>
                     ))}
                   </ScrollView>
@@ -1288,6 +1347,9 @@ ${userContent || 'Tell me more about this recipe.'}`;
                       style={styles.addMediaBtn}
                       onPress={handleCameraPress}
                       activeOpacity={0.6}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={copy('Add photo — click to choose a file or drag an image here', '添加照片——点击选择文件，或直接把图片拖到这里')}
                     >
                       {Platform.OS === 'ios' ? (
                         <SymbolView
@@ -1312,6 +1374,10 @@ ${userContent || 'Tell me more about this recipe.'}`;
                     onPress={handleSend}
                     activeOpacity={0.7}
                     disabled={!hasContent || ready===false}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={copy('Send message', '发送消息')}
+                    accessibilityState={{ disabled: !hasContent || ready === false }}
                   >
                     {Platform.OS === 'ios' ? (
                       <SymbolView name="arrow.up" size={16} tintColor={hasContent ? "#FFF" : "#9EADA1"} weight="semibold" />
@@ -1354,6 +1420,8 @@ ${userContent || 'Tell me more about this recipe.'}`;
             onPress={handleClose}
             style={styles.closeButton}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            accessibilityRole="button"
+            accessibilityLabel={t('close')}
           >
             {Platform.OS === 'ios' ? (
               <SymbolView name="xmark" size={17} tintColor={Colors.text} weight="medium" />
@@ -1374,7 +1442,7 @@ ${userContent || 'Tell me more about this recipe.'}`;
         onConfirm={handleConfirmFromReview}
         onRemoveItem={handleRemoveGroceryReviewItem}
       />
-    </View>
+    </ImageDropZone>
   );
 }
 

@@ -14,6 +14,19 @@
         color:white; font:italic 48px Georgia,serif;
       }
       .opening small { font:15px system-ui,sans-serif }
+      /* Keyboard focus ring for interactive elements across the app. */
+      [role="button"]:focus-visible,
+      [role="checkbox"]:focus-visible,
+      [role="link"]:focus-visible,
+      a:focus-visible,
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible,
+      [tabindex]:focus-visible {
+        outline: 3px solid #417550;
+        outline-offset: 2px;
+      }
     </style>
   </head>
   <body>

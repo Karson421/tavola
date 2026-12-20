@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +12,12 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import {
+  ImageDropZone,
+  readFileAsBase64,
+  type DroppedImageFile,
+  type ImageDropErrorCode,
+} from '../components/ImageDropZone';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -181,6 +188,8 @@ export function UserRecipeImportScreen() {
   const [isSaving, setIsSaving] = useState(false);
 
   const [importError, setImportError] = useState<string | null>(null);
+  const [coverFileName, setCoverFileName] = useState<string | null>(null);
+  const [coverError, setCoverError] = useState<string | null>(null);
 
   // -------- URL import ----------
 
@@ -241,6 +250,8 @@ export function UserRecipeImportScreen() {
       };
 
       setEditable(mapped);
+      setCoverFileName(null);
+      setCoverError(null);
       Alert.alert('Import complete', 'Recipe content has been loaded from the backend. You can review and adjust it below.');
     } catch (err: any) {
       // eslint-disable-next-line no-console
@@ -253,13 +264,65 @@ export function UserRecipeImportScreen() {
 
   // -------- Photo import ----------
 
-  const handleImportFromPhoto = useCallback(
-    async (from: 'camera' | 'library') => {
+  const applyRecipeImage = useCallback(
+    async (base64: string, uri: string, fileName?: string) => {
       try {
         setMode('photo');
         setImportError(null);
         setIsImporting(true);
 
+        const recognized = await recognizeRecipeFromImageGemini(base64);
+
+        setEditable((prev) => {
+          const ingredients =
+            recognized.ingredients && recognized.ingredients.length > 0
+              ? recognized.ingredients.map((line) => ({
+                  id: uuid(),
+                  name: line,
+                  quantity: '',
+                  unit: '',
+                }))
+              : prev.ingredients.length
+              ? prev.ingredients
+              : emptyEditableRecipe().ingredients;
+
+          const steps =
+            recognized.steps && recognized.steps.length > 0
+              ? recognized.steps.map((s) => ({
+                  id: uuid(),
+                  text: s,
+                }))
+              : prev.steps.length
+              ? prev.steps
+              : emptyEditableRecipe().steps;
+
+          return {
+            ...prev,
+            title: recognized.title || prev.title,
+            servings: recognized.servings != null ? String(recognized.servings) : prev.servings,
+            ingredients,
+            steps,
+            coverLocalUri: uri,
+          };
+        });
+        setCoverFileName(fileName || 'Recipe photo');
+        setCoverError(null);
+
+        Alert.alert('Image recognition complete', 'A draft recipe has been extracted from the image. Please review and adjust it below.');
+      } catch (err: any) {
+        // eslint-disable-next-line no-console
+        console.error('Image import failed:', err);
+        setImportError(err?.message || 'Image recognition failed. Please try again later or use another photo.');
+      } finally {
+        setIsImporting(false);
+      }
+    },
+    [],
+  );
+
+  const handleImportFromPhoto = useCallback(
+    async (from: 'camera' | 'library') => {
+      try {
         const options: ImagePicker.ImagePickerOptions = {
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
           quality: 0.7,
@@ -271,10 +334,7 @@ export function UserRecipeImportScreen() {
             ? await ImagePicker.launchCameraAsync(options)
             : await ImagePicker.launchImageLibraryAsync(options);
 
-        if (res.canceled) {
-          setIsImporting(false);
-          return;
-        }
+        if (res.canceled) return;
 
         const asset = res.assets?.[0];
         if (!asset) {
@@ -284,53 +344,53 @@ export function UserRecipeImportScreen() {
           throw new Error('The selected image has no base64 data and cannot be sent to the recognition service.');
         }
 
-        const recognized = await recognizeRecipeFromImageGemini(asset.base64);
-
-        const ingredients =
-          recognized.ingredients && recognized.ingredients.length > 0
-            ? recognized.ingredients.map((line) => ({
-                id: uuid(),
-                name: line,
-                quantity: '',
-                unit: '',
-              }))
-            : editable.ingredients.length
-            ? editable.ingredients
-            : emptyEditableRecipe().ingredients;
-
-        const steps =
-          recognized.steps && recognized.steps.length > 0
-            ? recognized.steps.map((s) => ({
-                id: uuid(),
-                text: s,
-              }))
-            : editable.steps.length
-            ? editable.steps
-            : emptyEditableRecipe().steps;
-
-        setEditable({
-          title: recognized.title || editable.title,
-          description: editable.description,
-          servings: recognized.servings != null ? String(recognized.servings) : editable.servings,
-          totalTime: editable.totalTime,
-          calories: editable.calories,
-          ingredients,
-          steps,
-          imageUrl: editable.imageUrl,
-          coverLocalUri: asset.uri,
-        });
-
-        Alert.alert('Image recognition complete', 'A draft recipe has been extracted from the image. Please review and adjust it below.');
+        await applyRecipeImage(asset.base64, asset.uri, asset.fileName ?? undefined);
       } catch (err: any) {
         // eslint-disable-next-line no-console
         console.error('Image import failed:', err);
+        setMode('photo');
         setImportError(err?.message || 'Image recognition failed. Please try again later or use another photo.');
-      } finally {
-        setIsImporting(false);
       }
     },
-    [editable],
+    [applyRecipeImage],
   );
+
+  const handleDropImportPhoto = useCallback(
+    async (images: DroppedImageFile[]) => {
+      const image = images[0];
+      if (!image || isImporting) return;
+      try {
+        const base64 = await readFileAsBase64(image.file);
+        await applyRecipeImage(base64, image.uri, image.fileName);
+      } catch (err: any) {
+        setMode('photo');
+        setImportError(err?.message || 'That image could not be read. Please try another file.');
+      }
+    },
+    [applyRecipeImage, isImporting],
+  );
+
+  const handleDropCover = useCallback((images: DroppedImageFile[]) => {
+    const image = images[0];
+    if (!image) return;
+    setEditable((prev) => ({ ...prev, coverLocalUri: image.uri }));
+    setCoverFileName(image.fileName);
+    setCoverError(null);
+  }, []);
+
+  const handleDropImageError = useCallback((code: ImageDropErrorCode, file?: File) => {
+    const message =
+      code === 'size'
+        ? 'That image is too large. Please choose one under 15 MB.'
+        : code === 'type'
+        ? 'Please drop an image file (JPG, PNG, WebP, GIF).'
+        : 'No image was found in that drop.';
+    if (file?.name) {
+      setCoverError(`${message} (${file.name})`);
+    } else {
+      setCoverError(message);
+    }
+  }, []);
 
   // -------- Manual creation ----------
 
@@ -344,31 +404,49 @@ export function UserRecipeImportScreen() {
   // -------- Cover image: choose separately ----------
 
   const handlePickCoverFromLibrary = useCallback(async () => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
-    });
-    if (res.canceled) return;
-    const asset = res.assets?.[0];
-    if (!asset) return;
-    setEditable((prev) => ({
-      ...prev,
-      coverLocalUri: asset.uri,
-    }));
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.8,
+      });
+      if (res.canceled) return;
+      const asset = res.assets?.[0];
+      if (!asset) return;
+      setEditable((prev) => ({
+        ...prev,
+        coverLocalUri: asset.uri,
+      }));
+      setCoverFileName(asset.fileName ?? 'Recipe cover');
+      setCoverError(null);
+    } catch {
+      setCoverError('That image could not be opened. Please try another file.');
+    }
   }, []);
 
   const handleTakeCoverPhoto = useCallback(async () => {
-    const res = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
-    });
-    if (res.canceled) return;
-    const asset = res.assets?.[0];
-    if (!asset) return;
-    setEditable((prev) => ({
-      ...prev,
-      coverLocalUri: asset.uri,
-    }));
+    try {
+      const res = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.8,
+      });
+      if (res.canceled) return;
+      const asset = res.assets?.[0];
+      if (!asset) return;
+      setEditable((prev) => ({
+        ...prev,
+        coverLocalUri: asset.uri,
+      }));
+      setCoverFileName(asset.fileName ?? 'Camera photo');
+      setCoverError(null);
+    } catch {
+      setCoverError('That photo could not be taken. Please try again.');
+    }
+  }, []);
+
+  const handleRemoveCover = useCallback(() => {
+    setEditable((prev) => ({ ...prev, coverLocalUri: undefined }));
+    setCoverFileName(null);
+    setCoverError(null);
   }, []);
 
   // -------- Form editing ----------
@@ -568,10 +646,23 @@ export function UserRecipeImportScreen() {
   );
 
   const renderPhotoPanel = () => (
-    <View style={styles.sectionCard}>
+    <ImageDropZone
+      style={styles.sectionCard}
+      activeStyle={styles.sectionCardDropActive}
+      onDropImages={handleDropImportPhoto}
+      onDropError={handleDropImageError}
+      disabled={isImporting || isSaving}
+      multiple={false}
+      overlay={
+        <View style={styles.dropOverlay}>
+          <Text style={styles.dropOverlayTitle}>Drop the recipe photo to recognize it</Text>
+        </View>
+      }
+    >
       <Text style={styles.sectionTitle}>2. Import from photo</Text>
       <Text style={styles.sectionSubtitle}>
         Capture a screenshot or a paper recipe, or choose an image from your library. Gemini will try to extract a structured recipe draft.
+        {Platform.OS === 'web' ? ' You can also drag an image file onto this card.' : ''}
       </Text>
       <View style={styles.buttonRow}>
         <TouchableOpacity
@@ -598,7 +689,7 @@ export function UserRecipeImportScreen() {
           />
         </View>
       ) : null}
-    </View>
+    </ImageDropZone>
   );
 
   const renderManualPanel = () => (
@@ -618,10 +709,23 @@ export function UserRecipeImportScreen() {
   );
 
   const renderCoverPanel = () => (
-    <View style={styles.sectionCard}>
+    <ImageDropZone
+      style={styles.sectionCard}
+      activeStyle={styles.sectionCardDropActive}
+      onDropImages={handleDropCover}
+      onDropError={handleDropImageError}
+      disabled={isSaving}
+      multiple={false}
+      overlay={
+        <View style={styles.dropOverlay}>
+          <Text style={styles.dropOverlayTitle}>Drop the image to set it as the cover</Text>
+        </View>
+      }
+    >
       <Text style={styles.sectionTitle}>Recipe cover image</Text>
       <Text style={styles.sectionSubtitle}>
         Use the image URL returned by the URL import, or capture / pick a local photo as the visual cover. Local covers are client-only for now; upload to the backend can be wired in later.
+        {Platform.OS === 'web' ? ' Drag an image file here or click to choose one from your files.' : ''}
       </Text>
       <View style={styles.buttonRow}>
         <TouchableOpacity
@@ -634,6 +738,9 @@ export function UserRecipeImportScreen() {
           <Text style={styles.secondaryButtonLabel}>Capture cover photo</Text>
         </TouchableOpacity>
       </View>
+      {coverError ? (
+        <Text style={styles.errorText} accessibilityLiveRegion="polite">{coverError}</Text>
+      ) : null}
       <View style={styles.coverRow}>
         {(editable.coverLocalUri || editable.imageUrl) ? (
           <Image
@@ -646,15 +753,31 @@ export function UserRecipeImportScreen() {
             <Text style={styles.coverPlaceholderLabel}>No cover selected</Text>
           </View>
         )}
-        {editable.imageUrl ? (
-          <Text style={styles.remoteUrlLabel} numberOfLines={2}>
-            Image URL imported from web: {editable.imageUrl}
-          </Text>
-        ) : (
-          <Text style={styles.remoteUrlLabel}>No remote image URL available yet</Text>
-        )}
+        <View style={styles.coverMeta}>
+          {editable.coverLocalUri ? (
+            <>
+              <Text style={styles.coverFileName} numberOfLines={2}>
+                {coverFileName || 'Local cover selected'}
+              </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Remove cover image"
+                style={styles.removeCoverButton}
+                onPress={handleRemoveCover}
+              >
+                <Text style={styles.removeCoverLabel}>Remove cover</Text>
+              </TouchableOpacity>
+            </>
+          ) : editable.imageUrl ? (
+            <Text style={styles.remoteUrlLabel} numberOfLines={2}>
+              Image URL imported from web: {editable.imageUrl}
+            </Text>
+          ) : (
+            <Text style={styles.remoteUrlLabel}>No remote image URL available yet</Text>
+          )}
+        </View>
       </View>
-    </View>
+    </ImageDropZone>
   );
 
   const renderFormPanel = () => (
@@ -1107,6 +1230,47 @@ const styles = StyleSheet.create({
     flex: 1,
     ...Typography.footnote,
     color: Colors.textSecondary,
+  },
+  sectionCardDropActive: {
+    borderWidth: 2,
+    borderColor: '#F7945F',
+    backgroundColor: '#FFF8F2',
+  },
+  dropOverlay: {
+    flex: 1,
+    borderRadius: BorderRadius.xl,
+    backgroundColor: 'rgba(247,148,95,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.md,
+  },
+  dropOverlayTitle: {
+    ...Typography.bodyBold,
+    color: '#8a4a1f',
+    textAlign: 'center',
+  },
+  coverMeta: {
+    flex: 1,
+    gap: Spacing.xs,
+    alignItems: 'flex-start',
+  },
+  coverFileName: {
+    ...Typography.footnote,
+    color: Colors.text,
+  },
+  removeCoverButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.sm,
+    borderRadius: BorderRadius.round,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+    backgroundColor: Colors.background,
+  },
+  removeCoverLabel: {
+    ...Typography.footnote,
+    fontWeight: '600',
+    color: Colors.text,
   },
   footer: {
     position: 'absolute',

@@ -8,6 +8,7 @@ import {
   StyleSheet,
   useWindowDimensions,
   Platform,
+  Alert,
 } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -48,7 +49,7 @@ function GridRecipeCard({ recipe, onPress }: GridRecipeCardProps) {
   const calories = formatCalories(recipe);
 
   if (Platform.OS === 'web' && viewport.width >= 900) {
-    return <TouchableOpacity onPress={onPress} accessibilityRole="button" style={{gap:9}}>
+    return <TouchableOpacity onPress={onPress} accessibilityRole="button" accessibilityLabel={recipe.title} style={{gap:9}}>
       <View style={{width:'100%',aspectRatio:1/0.68,borderRadius:14,overflow:'hidden',backgroundColor:'#eeeade'}}>
         <RecipeImage source={imageSource} style={{width:'100%',height:'100%'}} placeholderStyle={{width:'100%',height:'100%'}}/>
       </View>
@@ -57,7 +58,13 @@ function GridRecipeCard({ recipe, onPress }: GridRecipeCardProps) {
     </TouchableOpacity>
   }
   return (
-    <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.9}>
+    <TouchableOpacity
+      style={styles.card}
+      onPress={onPress}
+      activeOpacity={0.9}
+      accessibilityRole="button"
+      accessibilityLabel={recipe.title}
+    >
       <RecipeImage source={imageSource} style={styles.cardImage} placeholderStyle={styles.cardImage} />
       <LinearGradient
         colors={['transparent', 'rgba(0,0,0,0.7)']}
@@ -121,6 +128,11 @@ export function SectionDetailScreen() {
         return;
       } catch (error) {
         console.warn('Failed to fetch imported recipe detail', error);
+        Alert.alert(
+          'Could not open this recipe',
+          'Check your connection and try again, or pull back and retry in a moment.'
+        );
+        return;
       }
     }
     navigation.navigate('RecipeDetail', { recipe });
@@ -155,6 +167,11 @@ export function SectionDetailScreen() {
           />
           </View>
         )}
+        ListEmptyComponent={
+          <View style={{ alignItems: 'center', paddingVertical: Spacing.xl, gap: Spacing.sm }}>
+            <Text style={{ ...Typography.subhead, color: Colors.textSecondary }}>No recipes here yet.</Text>
+          </View>
+        }
         showsVerticalScrollIndicator={false}
       />
     </BlurScreenWrapper>

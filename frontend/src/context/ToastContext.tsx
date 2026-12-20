@@ -7,6 +7,8 @@ interface ToastOptions {
   icon?: 'calendar' | 'check' | 'queue' | 'heart';
   emoji?: string;
   duration?: number;
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 interface ToastContextType {

@@ -128,8 +128,8 @@ export function GoogleLoginScreen() {
       const errorMessage =
         typeof response.params?.error === 'string'
           ? response.params.error
-          : '無法取得 Google idToken，請稍後再試。';
-      Alert.alert('登入失敗', errorMessage);
+          : copy('Could not get a Google sign-in token. Please try again.', '无法获取 Google 登录凭证，请稍后再试。');
+      Alert.alert(copy('Sign-in failed', '登录失败'), errorMessage);
       return;
     }
 
@@ -168,7 +168,10 @@ export function GoogleLoginScreen() {
           });
         }
       } catch (error) {
-        Alert.alert('登入失敗', error instanceof Error ? error.message : '請再試一次');
+        Alert.alert(
+          copy('Sign-in failed', '登录失败'),
+          error instanceof Error ? error.message : copy('Please try again.', '请再试一次。')
+        );
       } finally {
         setLoading(false);
       }
@@ -178,7 +181,13 @@ export function GoogleLoginScreen() {
   const handleLogin = () => {
     if (!request) return;
     if (!GOOGLE_WEB_CLIENT_ID) {
-      Alert.alert('設定缺失', '請在 Expo 環境變數裡填寫 EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID。');
+      Alert.alert(
+        copy('Missing configuration', '缺少配置'),
+        copy(
+          'Set EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your Expo environment variables.',
+          '请在 Expo 环境变量中设置 EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID。'
+        )
+      );
       return;
     }
     if (useProxy) {
@@ -194,7 +203,10 @@ export function GoogleLoginScreen() {
           )}&returnUrl=${encodeURIComponent(redirectUri)}`;
           await promptAsync({ url: startUrl });
         } catch (error) {
-          Alert.alert('登入失敗', error instanceof Error ? error.message : '請再試一次');
+          Alert.alert(
+            copy('Sign-in failed', '登录失败'),
+            error instanceof Error ? error.message : copy('Please try again.', '请再试一次。')
+          );
         }
       })();
       return;
@@ -255,15 +267,14 @@ export function GoogleLoginScreen() {
           }}>
           <Text style={{color:'white',fontSize:16}}>{paused ? '▶' : 'Ⅱ'}</Text>
         </TouchableOpacity>}
-        {googleEnabled && (
-<TouchableOpacity
+        <TouchableOpacity
+          accessibilityRole="button"
           onPress={handleEnterApp}
           activeOpacity={0.7}
           style={styles.skipButton}
         >
           <Text style={styles.skipButtonText}>{copy('Try sample recipes', '试用示例食谱')}</Text>
         </TouchableOpacity>
-        )}
         </View>
       </View>
 
@@ -276,22 +287,24 @@ export function GoogleLoginScreen() {
               {profile.picture ? (
                 <Image source={{ uri: profile.picture }} style={styles.avatar} />
               ) : null}
-              <Text style={styles.profileName}>{profile.name ?? 'Google 用户'}</Text>
+              <Text style={styles.profileName}>{profile.name ?? copy('Google user', 'Google 用户')}</Text>
               {profile.email ? <Text style={styles.profileEmail}>{profile.email}</Text> : null}
               <View style={styles.profileActions}>
                 <TouchableOpacity
+                  accessibilityRole="button"
                   onPress={handleEnterApp}
                   style={styles.primaryButton}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.primaryButtonLabel}>Continue</Text>
+                  <Text style={styles.primaryButtonLabel}>{copy('Continue', '继续')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
+                  accessibilityRole="button"
                   onPress={handleLogout}
                   style={styles.secondaryButton}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.secondaryButtonLabel}>Sign out</Text>
+                  <Text style={styles.secondaryButtonLabel}>{copy('Sign out', '退出登录')}</Text>
                 </TouchableOpacity>
               </View>
             </BlurView>
@@ -324,7 +337,7 @@ export function GoogleLoginScreen() {
                   style={styles.googleIcon}
                 />
               )}
-              <Text style={styles.googleButtonLabel}>Continue with Google</Text>
+              <Text style={styles.googleButtonLabel}>{copy('Continue with Google', '使用 Google 继续')}</Text>
             </TouchableOpacity>
             ) : (
               <TouchableOpacity accessibilityRole="button" style={styles.googleButton} onPress={handleEnterApp}>
@@ -371,7 +384,11 @@ const styles = StyleSheet.create({
     color: 'white',
   },
   skipButton: {
-    padding: 10,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderRadius: 50,
     backgroundColor: 'rgba(255,255,255,0.15)',
   },

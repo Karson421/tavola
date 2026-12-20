@@ -87,5 +87,10 @@
       "baking": "烘焙/麵包 (Baking & Bread)",
       "snacks": "輕食/小吃 (Snacks/Side Dish)"
     }
+  },
+  "favorites": {
+    "emptyHint": "点击任意食谱上的爱心即可收藏到这里。",
+    "empty": "还没有收藏的食谱",
+    "title": "收藏"
   }
 }

@@ -36,5 +36,14 @@
   "signIn": "登录",
   "signOut": "退出登录",
   "notSet": "未设置",
-  "none": "无"
+  "none": "无",
+  "checkingSession": "正在检查登录状态...",
+  "kitchenUnavailable": "厨房打不开了，你保存的数据仍在这里。",
+  "tryAgain": "重试",
+  "removePhoto": "移除照片",
+  "photoDropHint": "把图片拖到这里，或点击从文件夹选择",
+  "photoDropActive": "松开即可上传图片",
+  "photoDropInvalid": "请选择图片文件（JPG、PNG、WebP、GIF）。",
+  "photoDropTooLarge": "图片太大了，请选择小于 {{size}} MB 的图片。",
+  "photoDropFailed": "无法打开这张图片，请换一张试试。"
 }
