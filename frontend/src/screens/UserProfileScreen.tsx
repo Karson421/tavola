@@ -31,7 +31,7 @@ import {
   ShieldCheck,
   type IconProps,
 } from 'phosphor-react-native';
-import { getAuthTokenAsync, getUserId, clearSession, consumeNeedsProfileRefresh } from '../services/session';
+import { getAuthTokenAsync, getUserId, clearSession, consumeNeedsProfileRefresh, enterDemoSession } from '../services/session';
 import { useTranslation } from 'react-i18next';
 import { DEV_MODE } from '../config/devMode';
 import { BlurScreenWrapper, useBlurHeaderHeight } from '../components/BlurScreenWrapper';
@@ -416,6 +416,7 @@ export function UserProfileScreen() {
                       const keys = await AsyncStorage.getAllKeys();
                       await AsyncStorage.multiRemove(keys.filter(key => /^(grocery[.]|mealPlan[.]|localFavorites$|localAIRecipes$|recently(Viewed|Cooked)RecipesLocal$|dietary_preferences$|cookingProgress)/.test(key)));
                       clearSession();
+                      await enterDemoSession();
                       window.location.reload();
                     }} isLast />
                 </Section>

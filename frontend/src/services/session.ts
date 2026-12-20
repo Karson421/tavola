@@ -10,6 +10,7 @@ const AUTH_TOKEN_CACHE_KEY = 'authTokenCacheV1';
 const AUTH_TOKEN_EXP_KEY = 'authTokenExpV1';
 const USER_ID_CACHE_KEY = 'authUserIdCacheV1';
 const GOOGLE_ID_CACHE_KEY = 'authGoogleIdCacheV1';
+const DEMO_SESSION_KEY = 'authDemoSessionV1';
 const TOKEN_EXPIRY_SKEW_MS = 30_000;
 const DISCOVER_DAILY_FIRST_LOGIN_KEY_PREFIX = 'discoverDailyFirstLoginDateV1:';
 
@@ -18,6 +19,7 @@ let currentToken: string | undefined;
 let currentTokenExpiresAt: number | undefined;
 let needsRegistration = false;
 let currentGoogleId: string | undefined;
+let demoMode = false;
 let needsDiscoverRefresh = false;
 let needsProfileRefresh = false;
 
@@ -105,6 +107,8 @@ async function readPersistedToken(): Promise<{ token?: string; expiresAt?: numbe
 /** 設定目前的用戶 ID 與 token（登入後呼叫） */
 export function setSession(userId: string, token?: string, googleId?: string) {
   console.log('[Session] setSession called with userId:', userId);
+  demoMode = false;
+  void AsyncStorage.removeItem(DEMO_SESSION_KEY);
   currentUserId = userId;
   currentToken = token;
   currentTokenExpiresAt = token ? getTokenExpiry(token) : undefined;
@@ -177,6 +181,8 @@ export function consumeNeedsProfileRefresh(): boolean {
 
 /** 清除 session（登出時呼叫） */
 export function clearSession() {
+  demoMode = false;
+  void AsyncStorage.removeItem(DEMO_SESSION_KEY);
   currentUserId = undefined;
   currentToken = undefined;
   currentTokenExpiresAt = undefined;
@@ -234,7 +240,28 @@ export function getGoogleId(): string | undefined {
   return currentGoogleId;
 }
 
-/** 從 AsyncStorage 恢復先前的 session（userId/googleId） */
+/** 進入 demo 模式，並記住這次選擇（重新整理後不需再點一次） */
+export async function enterDemoSession(): Promise<void> {
+  demoMode = true;
+  try {
+    await AsyncStorage.setItem(DEMO_SESSION_KEY, '1');
+  } catch (error) {
+    console.warn('[Session] enterDemoSession persist failed', error);
+  }
+}
+
+/** 是否在 demo session 中（記憶體或 AsyncStorage） */
+export async function hasDemoSession(): Promise<boolean> {
+  if (demoMode) return true;
+  try {
+    demoMode = (await AsyncStorage.getItem(DEMO_SESSION_KEY)) === '1';
+  } catch {
+    demoMode = false;
+  }
+  return demoMode;
+}
+
+/** 從 AsyncStorage 恢復先前的 session（userId/googleId/demo） */
 export async function restoreSession(): Promise<void> {
   try {
     const entries = await AsyncStorage.multiGet([USER_ID_CACHE_KEY, GOOGLE_ID_CACHE_KEY]);

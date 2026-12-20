@@ -19,7 +19,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Colors, Spacing, BorderRadius, Typography } from '../constants';
 import type { RootStackParamList } from '../types';
 import { loginWithGoogle } from '../services/authService';
-import { clearSession, setNeedsDiscoverRefreshOnDailyFirstLogin, setSession } from '../services/session';
+import { clearSession, enterDemoSession, setNeedsDiscoverRefreshOnDailyFirstLogin, setSession } from '../services/session';
 import { makeRedirectUri, ResponseType } from 'expo-auth-session';
 import * as Google from 'expo-auth-session/providers/google';
 import Constants from 'expo-constants';
@@ -197,7 +197,8 @@ export function GoogleLoginScreen() {
     setProfile(null);
   }, []);
 
-  const handleEnterApp = useCallback(() => {
+  const handleEnterApp = useCallback(async () => {
+    await enterDemoSession();
     navigation.reset({
       index: 0,
       routes: [{ name: 'MainTabs' }],

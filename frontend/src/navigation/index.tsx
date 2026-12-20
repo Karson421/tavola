@@ -40,6 +40,7 @@ import type { RootTabParamList, RootStackParamList } from '../types';
 import {
   getAuthTokenAsync,
   getUserId,
+  hasDemoSession,
   restoreSession,
   setNeedsDiscoverRefreshOnDailyFirstLogin,
 } from '../services/session';
@@ -57,8 +58,9 @@ function AuthLandingScreen() {
         await restoreSession();
         try {
           const token = await getAuthTokenAsync();
+          const demo = !token && (await hasDemoSession());
         if (cancelled) return;
-        if (token) {
+        if (token || demo) {
           await setNeedsDiscoverRefreshOnDailyFirstLogin(getUserId());
           navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
         } else {
