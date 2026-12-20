@@ -13,6 +13,13 @@ using Npgsql.EntityFrameworkCore.PostgreSQL;
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(builder.Configuration["GEMINI_API_KEY"]))
+{
+    var googleKeyFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".config", "portfolio", "gemini.key");
+    if (File.Exists(googleKeyFile)) builder.Configuration["GEMINI_API_KEY"] = File.ReadAllText(googleKeyFile).Trim();
+}
+
 // Local development only. Never include provider credentials in client builds.
 if (builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(builder.Configuration["OPENCODE_API_KEY"]))
 {
@@ -104,6 +111,8 @@ builder.Services.AddScoped<RecipeService>();
 builder.Services.AddScoped<IngredientNormalizationService>();
 
 // HttpClient for external API calls
+builder.Services.AddHttpClient("model-stream");
+builder.Services.AddSingleton<Showcase.ModelStream>();
 builder.Services.AddHttpClient<RecipeService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(12);

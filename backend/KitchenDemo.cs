@@ -5,7 +5,7 @@ using System.Text;
 internal static class KitchenDemo
 {
     const string Prompt = """
-You are a helpful cooking assistant in the Larder app. You help users with:
+You are a helpful cooking assistant in the Tavöla app. You help users with:
 - Recipe suggestions based on ingredients, cravings, or dietary preferences
 - Cooking tips and techniques
 - Ingredient substitutions
@@ -97,7 +97,8 @@ Rules:
         bool useOpenCode = !string.IsNullOrWhiteSpace(openCode);
         var openAI = useOpenCode ? openCode : config["OpenAI:ApiKey"];
         bool useOpenAI = !string.IsNullOrWhiteSpace(openAI);
-        bool enabled = useOpenAI || !string.IsNullOrWhiteSpace(key);
+        bool google = Showcase.ModelStream.HasGoogle(config);
+        bool enabled = google || useOpenAI || !string.IsNullOrWhiteSpace(key);
         if (!preview) app.MapGet("/api/preview/status", () => Results.Ok(new { ai = enabled }));
         else app.MapGet("/api/preview/status", async (Overcooked.API.Data.ApplicationDbContext db) =>
             Results.Ok(new { ai = enabled, recipes = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.Recipes) }));
@@ -153,13 +154,9 @@ Rules:
             }
             var system = large ? Prompt : "Answer the cooking question concisely in the user's language. For a complete recipe, invite the user to request a recipe explicitly.";
             int budget = large ? 2600 : 400;
-            using var request = new HttpRequestMessage(HttpMethod.Post, useOpenCode
-                ? "https://opencode.ai/inference/openai/v1/chat/completions" : useOpenAI
-                ? "https://api.openai.com/v1/chat/completions" : "https://api.anthropic.com/v1/messages");
-            if (useOpenAI)
+            if (useOpenAI || google)
             {
-                request.Headers.Authorization = new("Bearer", openAI);
-                var chat = new List<object>{ new { role = useOpenCode ? "system" : "developer", content = system } };
+                var chat = new List<object>{ new { role = "system", content = system } };
                 foreach (var message in messages.EnumerateArray())
                 {
                     var content = message.GetProperty("content");
@@ -180,16 +177,33 @@ Rules:
                     }
                     chat.Add(new { role = message.GetProperty("role").ToString(), content = content.ValueKind == JsonValueKind.Array ? (object)parts : content.ToString() });
                 }
-                request.Content = useOpenCode ? JsonContent.Create(new {
-                    model = config["OPENCODE_MODEL"] ?? "deepseek-v4.1-flash",
-                    messages = chat, max_tokens = budget, stream = true,
-                    thinking = new { type = "disabled" }
-                }) : JsonContent.Create(new {
-                    model = large ? config["OpenAI:RecipeModel"] ?? "gpt-6-luna" : config["OpenAI:QuickModel"] ?? "gpt-5-nano",
-                    reasoning_effort = large ? "none" : "minimal",
-                    messages = chat, max_completion_tokens = budget, stream = true, store = false });
+                var models = ctx.RequestServices.GetRequiredService<Showcase.ModelStream>();
+                bool allowed = google && KitchenOutput.AllowsFreeTier(messages);
+                try
+                {
+                    ctx.Response.ContentType = "text/event-stream";
+                    ctx.Response.Headers["Cache-Control"] = "no-cache, no-transform";
+                    ctx.Response.Headers["X-Accel-Buffering"] = "no";
+                    var structured = large && KitchenOutput.WantsStructured(question, images > 0);
+                    await foreach (var piece in models.Generate(allowed ? chat : null, chat, !large, budget,
+                        token, structured ? KitchenOutput.Valid : null, images > 0))
+                    {
+                        var text = structured ? KitchenOutput.Fence(piece) : piece;
+                        var frame = JsonSerializer.Serialize(new { choices = new[] { new { delta = new { content = text } } } });
+                        await ctx.Response.WriteAsync($"data: {frame}\n\n",token);
+                        await ctx.Response.Body.FlushAsync(token);
+                    }
+                    await ctx.Response.WriteAsync("data: [DONE]\n\n",token);
+                    return Results.Empty;
+                }
+                catch (Exception e) when (!token.IsCancellationRequested)
+                {
+                    app.Logger.LogWarning("Kitchen stream stopped ({Kind})",e.GetType().Name);
+                    if (ctx.Response.HasStarted) {ctx.Abort();return Results.Empty;}
+                    return Results.StatusCode(502);
+                }
             }
-            else
+            using var request = new HttpRequestMessage(HttpMethod.Post,"https://api.anthropic.com/v1/messages");
             {
                 request.Headers.Add("x-api-key", key);
                 request.Headers.Add("anthropic-version", "2023-06-01");
