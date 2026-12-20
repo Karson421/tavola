@@ -106,7 +106,10 @@ function formatScheduledTimeShort(date: Date): string {
 export function RecipeDetailScreen() {
   const [scheduled, setScheduled] = useState(false);
   const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
-  const [planDayOffset, setPlanDayOffset] = useState(0);
+  const [planDayOffset, setPlanDayOffset] = useState(() => {
+    const now = new Date();
+    return now.getHours() * 60 + now.getMinutes() >= 18 * 60 + 30 ? 1 : 0;
+  });
   const [planTime, setPlanTime] = useState('18:30');
   const [planError, setPlanError] = useState('');
   const viewport = useWindowDimensions();
