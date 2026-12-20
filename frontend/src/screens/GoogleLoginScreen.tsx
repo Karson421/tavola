@@ -28,7 +28,6 @@ import { useCopy } from '../components/KitchenDesktop';
 
 // Keep the original movie on native devices. Web gets a smaller, silent loop.
 const videoSource = Platform.OS === 'web' ? null : require('../../assets/videos/onboarding.mp4');
-const poster = Platform.OS === 'web' ? require('../../assets/generated/44.png') : undefined;
 const googleLogo = require('../../assets/images/google-logo.png');
 const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
@@ -52,9 +51,20 @@ export function GoogleLoginScreen() {
   const wide = Platform.OS === 'web' && width >= 900;
   const short = height < 520;
   const [paused, setPaused] = useState(() =>
-    Platform.OS === 'web' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    Platform.OS === 'web' && (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData)
   );
   const videoRef = React.useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || paused || video.hasAttribute('src')) return;
+    // Paint the poster and controls before competing for bandwidth with the loop.
+    const timer = window.setTimeout(() => {
+      video.src = '/kitchen-loop.mp4';
+      void video.play().catch(() => setPaused(true));
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [paused]);
   const googleEnabled = Platform.select({
     ios: GOOGLE_IOS_CLIENT_ID,
     android: GOOGLE_ANDROID_CLIENT_ID,
@@ -208,8 +218,8 @@ export function GoogleLoginScreen() {
   return (
     <View style={styles.container}>
       {/* Video Background */}
-      {Platform.OS === 'web' ? <video ref={videoRef} autoPlay={!paused} muted loop playsInline preload="metadata" aria-hidden="true"
-        src="/kitchen-loop.mp4" poster={typeof poster === "string" ? poster : poster?.uri}
+      {Platform.OS === 'web' ? <video ref={videoRef} muted loop playsInline preload="none" aria-hidden="true"
+        poster="/kitchen-poster.webp"
         onPause={() => setPaused(true)} onPlaying={() => setPaused(false)}
         style={{position:'absolute',width:'100%',height:'100%',objectFit:'cover'}}/> : <VideoView
         player={player}
@@ -239,8 +249,9 @@ export function GoogleLoginScreen() {
           onPress={() => {
             const video = videoRef.current;
             if (!video) return;
-            if (video.paused) void video.play().then(() => setPaused(false)).catch(() => setPaused(true));
-            else { video.pause(); setPaused(true); }
+            if (!paused) { video.pause(); setPaused(true); return; }
+            if (!video.hasAttribute('src')) video.src = '/kitchen-loop.mp4';
+            void video.play().catch(() => setPaused(true));
           }}>
           <Text style={{color:'white',fontSize:16}}>{paused ? '▶' : 'Ⅱ'}</Text>
         </TouchableOpacity>}
