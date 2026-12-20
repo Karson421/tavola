@@ -7,7 +7,7 @@ import {
   Text,
   TouchableOpacity,
   View,
-  Dimensions,
+  useWindowDimensions,
   Platform,
 } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -25,8 +25,10 @@ import * as Google from 'expo-auth-session/providers/google';
 import Constants from 'expo-constants';
 import { useCopy } from '../components/KitchenDesktop';
 
-const { width, height } = Dimensions.get('window');
-const videoSource = require('../../assets/videos/onboarding.mp4');
+
+// Keep the original movie on native devices. Web gets a smaller, silent loop.
+const videoSource = Platform.OS === 'web' ? null : require('../../assets/videos/onboarding.mp4');
+const poster = Platform.OS === 'web' ? require('../../assets/generated/44.png') : undefined;
 const googleLogo = require('../../assets/images/google-logo.png');
 const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
@@ -46,6 +48,13 @@ export function GoogleLoginScreen() {
   const [loading, setLoading] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const copy = useCopy();
+  const { width, height } = useWindowDimensions();
+  const wide = Platform.OS === 'web' && width >= 900;
+  const short = height < 520;
+  const [paused, setPaused] = useState(() =>
+    Platform.OS === 'web' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+  const videoRef = React.useRef<HTMLVideoElement>(null);
   const googleEnabled = Platform.select({
     ios: GOOGLE_IOS_CLIENT_ID,
     android: GOOGLE_ANDROID_CLIENT_ID,
@@ -198,8 +207,9 @@ export function GoogleLoginScreen() {
   return (
     <View style={styles.container}>
       {/* Video Background */}
-      {Platform.OS === 'web' ? <video autoPlay muted loop playsInline
-        src={typeof videoSource === "string" ? videoSource : videoSource.uri}
+      {Platform.OS === 'web' ? <video ref={videoRef} autoPlay={!paused} muted loop playsInline preload="metadata" aria-hidden="true"
+        src="/kitchen-loop.mp4" poster={typeof poster === "string" ? poster : poster?.uri}
+        onPause={() => setPaused(true)} onPlaying={() => setPaused(false)}
         style={{position:'absolute',width:'100%',height:'100%',objectFit:'cover'}}/> : <VideoView
         player={player}
         style={styles.video}
@@ -209,16 +219,30 @@ export function GoogleLoginScreen() {
 
       {/* Gradient Overlay */}
       <LinearGradient
-        colors={['transparent', 'rgba(0,0,0,0.3)', 'rgba(0,0,0,0.8)']}
+        start={{x:0,y:0}} end={{x:wide ? 1 : 0,y:wide ? 0 : 1}}
+        colors={wide ? ['rgba(6,29,20,0.93)', 'rgba(8,26,18,0.60)', 'rgba(0,0,0,0.08)']
+          : ['rgba(0,0,0,0.45)', 'rgba(0,0,0,0.14)', 'rgba(5,22,14,0.94)']}
         locations={[0, 0.5, 1]}
         style={styles.overlay}
       />
 
       {/* Top Header */}
-      <View style={[styles.topHeader, { top: insets.top + Spacing.sm }]}>
+      <View style={[styles.topHeader, { top: insets.top + (wide ? 30 : 12) }, wide && {left:width*.075,right:width*.06}]}>
         {/* Tavöla Logo */}
         <Text style={styles.logoText}>Tavöla</Text>
 
+        <View style={{flexDirection:'row',gap:12,alignItems:'center'}}>
+        {Platform.OS === 'web' && <TouchableOpacity accessibilityRole="button"
+          accessibilityLabel={paused ? copy('Play background video','播放背景视频') : copy('Pause background video','暂停背景视频')}
+          style={styles.videoToggle}
+          onPress={() => {
+            const video = videoRef.current;
+            if (!video) return;
+            if (video.paused) void video.play().then(() => setPaused(false)).catch(() => setPaused(true));
+            else { video.pause(); setPaused(true); }
+          }}>
+          <Text style={{color:'white',fontSize:16}}>{paused ? '▶' : 'Ⅱ'}</Text>
+        </TouchableOpacity>}
         {googleEnabled && (
 <TouchableOpacity
           onPress={handleEnterApp}
@@ -228,10 +252,12 @@ export function GoogleLoginScreen() {
           <Text style={styles.skipButtonText}>{copy('Try sample recipes', '试用示例食谱')}</Text>
         </TouchableOpacity>
         )}
+        </View>
       </View>
 
       {/* Content */}
-      <View style={[styles.content, { paddingBottom: insets.bottom + Spacing.lg }]}>
+      <View style={[styles.content, { paddingBottom: insets.bottom + (short ? 12 : 32) },
+        wide && {paddingLeft:width*.075,alignItems:'flex-start',justifyContent:short?'flex-end':'center',paddingTop:64}]}>
         {profile ? (
           <View style={styles.profileSection}>
             <BlurView intensity={40} tint="dark" style={styles.profileCard}>
@@ -260,6 +286,17 @@ export function GoogleLoginScreen() {
           </View>
         ) : (
           <>
+            {!short && (
+              <View style={{gap:12,marginBottom:wide?32:22,maxWidth:wide?540:460}}>
+                <Text accessibilityRole="header" style={{color:'white',fontFamily:Platform.OS==='web'?'Georgia, serif':undefined,
+                  fontSize:wide?Math.min(width*.057,height*.095,84):38,letterSpacing:-1.4,lineHeight:wide?Math.min(width*.061,height*.1,90):41}}>
+                  {copy('Dinner starts\nin your fridge.', '从冰箱开始，计划晚餐。')}
+                </Text>
+                <Text style={{color:'#f6f6ec',fontSize:wide?18:15,lineHeight:wide?27:22,maxWidth:420}}>
+                  {copy('Take a photo of your ingredients, get recipe ideas and plan your week.', '拍下你有的食材，获取食谱灵感，安排一周的餐食。')}
+                </Text>
+              </View>
+            )}
             {googleEnabled ? (
             <TouchableOpacity
               style={[styles.googleButton, (loading || !request) && styles.buttonDisabled]}
@@ -282,15 +319,8 @@ export function GoogleLoginScreen() {
                 <Text style={styles.googleButtonLabel}>{copy('Explore the demo →', '进入演示 →')}</Text>
               </TouchableOpacity>
             )}
-            <Text style={styles.termsText}>
-              {copy(
-                'Explore saved recipes, a meal plan and a shopping list in the demo kitchen.',
-                '进入演示厨房，查看收藏的食谱、本周计划和购物清单。'
-              )}
-            </Text>
-            <Text style={styles.termsText}>
-              By continuing you agree to our{'\n'}
-              <Text style={styles.termsLink}>Privacy Policy</Text> and <Text style={styles.termsLink}>Terms of Use</Text>
+            <Text style={[styles.termsText,wide && {textAlign:'left'}]}>
+              {copy('Try a sample meal plan and shopping list.', '体验示例周计划和购物清单。')}
             </Text>
           </>
         )}
@@ -308,8 +338,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     left: 0,
-    width,
-    height,
+    width: '100%',
+    height: '100%',
   },
   overlay: {
     ...StyleSheet.absoluteFillObject,
@@ -367,13 +397,13 @@ const styles = StyleSheet.create({
   },
   termsText: {
     ...Typography.subhead,
-    color: 'rgba(255,255,255,0.7)',
+    color: 'rgba(255,255,255,0.88)',
     textAlign: 'center',
     marginTop: Spacing.md,
   },
-  termsLink: {
-    fontWeight: '600',
-    textDecorationLine: 'underline',
+  videoToggle: {
+    minWidth:44, height:44, borderRadius:22, backgroundColor:'rgba(8,24,18,.44)',
+    alignItems:'center', justifyContent:'center', borderWidth:1, borderColor:'rgba(255,255,255,.52)',
   },
   profileSection: {
     marginBottom: Spacing.lg,
@@ -400,7 +430,7 @@ const styles = StyleSheet.create({
   },
   profileEmail: {
     ...Typography.body,
-    color: 'rgba(255,255,255,0.7)',
+    color: 'rgba(255,255,255,0.88)',
     marginBottom: Spacing.lg,
   },
   profileActions: {

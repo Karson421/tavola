@@ -10,7 +10,7 @@ Turn a fridge photo into a recipe, plan meals for the week and track what you ne
 
 ## Try it
 
-Choose **Skip**, open a recipe and schedule it. Check the weekly plan, then mark an item as bought in the shopping list.
+Choose **Explore the demo**, open a recipe and schedule it. Check the weekly plan, then mark an item as bought in the shopping list.
 
 ## Explore the code
 
@@ -35,8 +35,8 @@ Start Docker Desktop and install Node.js and the .NET 10 SDK. Use two terminals.
 
 1. From the repository root, run `sh backend/local-demo.sh`. Wait for `http://localhost:5050/healthz` to respond. The launcher starts PostgreSQL on loopback port 55432.
 2. In `frontend/`, run `npm install` and copy `.env.example` to `.env` on first setup. Keep existing private settings when updating.
-3. Run `EXPO_OFFLINE=1 npx expo start --web --localhost --port 8086`.
-4. Open `http://localhost:8086` and choose **Skip**. The bundled catalogue works independently. Synced lists and account features need the API. Physical phones need a reachable host instead of localhost.
+3. Run `EXPO_OFFLINE=1 npm run web -- --localhost --port 8086`.
+4. Open `http://localhost:8086` and choose **Explore the demo**. The bundled catalogue works independently. Synced lists and account features need the API. Physical phones need a reachable host instead of localhost.
 
 ## Configuration and scope
 

@@ -9,8 +9,9 @@ import { useNavigation } from '@react-navigation/native';
 import { ChevronLeft } from 'lucide-react-native';
 import { Colors, Spacing } from '../constants';
 
-const HEADER_HEIGHT = 44;
-const BLUR_EXTRA = 30;
+const HEADER_HEIGHT = Platform.OS === 'web' ? 52 : 44;
+// On web the header is opaque. Reserve the fading edge only for native blur.
+const BLUR_EXTRA = Platform.OS === 'web' ? 0 : 30;
 
 interface BlurScreenWrapperProps {
   title?: string;
@@ -60,7 +61,7 @@ export function BlurScreenWrapper({ title, children, showBackButton = false, hea
 
           {/* Blur background */}
           {useBlurHeader && (
-             Platform.OS === 'web' ? <View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:'#faf9f4'}]} /> : <MaskedView
+             Platform.OS === 'web' ? <View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:'#faf9f4', borderBottomWidth:1, borderBottomColor:'#e6e6dc'}]} /> : <MaskedView
               maskElement={
                 <LinearGradient
                   locations={locations as [number, number, ...number[]]}
@@ -94,7 +95,7 @@ export function BlurScreenWrapper({ title, children, showBackButton = false, hea
             {headerLeft ? (
               <View style={[styles.headerSide, !headerCenter && !title && styles.headerSideExpanded]}>{headerLeft}</View>
             ) : showBackButton ? (
-              <TouchableOpacity style={styles.headerSide} onPress={() => navigation.goBack()}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" style={styles.headerSide} onPress={() => navigation.goBack()}>
                 <ChevronLeft size={28} color={resolvedBackButtonColor} />
               </TouchableOpacity>
             ) : (
@@ -124,7 +125,7 @@ export function useBlurHeaderHeight() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: Platform.OS === 'web' ? '#faf9f4' : Colors.background,
   },
   containerTransparent: {
     backgroundColor: 'transparent',

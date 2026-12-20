@@ -17,7 +17,6 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import Animated, {
-  SharedValue,
   useAnimatedStyle,
   useSharedValue,
   useAnimatedScrollHandler,
@@ -25,7 +24,6 @@ import Animated, {
   Extrapolation,
   withTiming,
   Easing,
-  runOnJS,
 } from 'react-native-reanimated';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 import { useNavigation } from '@react-navigation/native';
@@ -116,7 +114,6 @@ export function PlanScreen() {
   const headerHeight = useBlurHeaderHeight();
   const tabBarHeight = useBlurTabBarHeight();
   const [week,setWeek] = useState(0);
-  const [day,setDay] = useState((new Date().getDay()+6)%7);
   const [undoState, setUndoState] = useState<{ label: string; run: () => void } | null>(null);
   const [dragOverDay, setDragOverDay] = useState<number | null>(null);
   const [libraryRecipes, setLibraryRecipes] = useState<Recipe[]>([]);
@@ -198,16 +195,6 @@ export function PlanScreen() {
       }
     });
 
-    // Debug: Log the split results
-    if (__DEV__) {
-      console.log('[PlanScreen] Queue split:', {
-        total: queue.length,
-        past: past.length,
-        upcoming: upcoming.length,
-        pastItems: past.map(p => ({ id: p.recipe.id, scheduledFor: p.scheduledFor })),
-      });
-    }
-
     return { pastItems: past, upcomingItems: upcoming };
   }, [queue]);
 
@@ -231,23 +218,15 @@ export function PlanScreen() {
   }, [viewMode, pastItems.length, scrollY, contentHeight, layoutHeight]);
 
   const handleContentSizeChange = useCallback((_width: number, height: number) => {
-    if (__DEV__) {
-      console.log('[PlanScreen] handleContentSizeChange:', {
-        height,
-        pending: pendingScrollToBottom.current,
-        layoutHeight: layoutHeight.value,
-      });
-    }
     if (pendingScrollToBottom.current && height > 0) {
       pendingScrollToBottom.current = false;
       // For Past view, we want to show content from the top (offset 0)
       listRef.current?.scrollToOffset({ offset: 0, animated: false });
     }
-  }, [layoutHeight]);
+  }, []);
 
   // Check if we can switch to the other view
   const canSwitchToPast = pastItems.length > 0;
-  const canSwitchToUpcoming = upcomingItems.length > 0;
 
   // Keep ref in sync for use in callbacks (avoid stale closures)
   // Also update synchronously during render to ensure latest value
@@ -261,7 +240,6 @@ export function PlanScreen() {
   // This handles edge cases where past items become empty while viewing
   useEffect(() => {
     if (viewMode === 'past' && pastItems.length === 0 && !isTransitioning) {
-      console.log('[PlanScreen] Auto-switching to Upcoming - Past view is empty');
       setViewMode('upcoming');
     }
   }, [viewMode, pastItems.length, isTransitioning]);
@@ -338,14 +316,6 @@ export function PlanScreen() {
     const SLIDE_DISTANCE = 40;
     const animConfig = { duration: 180, easing: Easing.out(Easing.cubic) };
 
-    // Use ref to get current value (avoid stale closure)
-    const canGoToPast = hasPastItemsRef.current;
-
-    // Debug: Log key info for troubleshooting view switch issues
-    if (__DEV__) {
-      console.log('[PlanScreen] handleScrollEnd:', { viewMode, offsetY, canGoToPast });
-    }
-
     // IMPORTANT: Always re-check hasPastItemsRef.current directly
     // This ensures we get the most up-to-date value
     // Only allow switching to Past if there are actually past items
@@ -364,7 +334,6 @@ export function PlanScreen() {
           listTranslateY.value = withTiming(0, animConfig);
           canSwitch.current = true;
           setIsTransitioning(false);
-          console.log('[PlanScreen] Aborted switch to Past - no past items');
           return;
         }
 
@@ -509,13 +478,15 @@ export function PlanScreen() {
             <View style={styles.recipeInfo}>
               <View style={styles.timeRow}>
                 <Text style={styles.addedTime}>{timeLabel}</Text>
-                {isPast && (
+                {isPast && Platform.OS !== 'web' && (
                   <Text style={styles.doneBadge}>{i18n.language.startsWith('zh') ? '已完成' : 'Done'}</Text>
                 )}
               </View>
-              <Text style={styles.recipeTitle} numberOfLines={1} ellipsizeMode="middle">{recipe.title}</Text>
+              <Text style={styles.recipeTitle} numberOfLines={Platform.OS === 'web' ? 2 : 1} ellipsizeMode="middle">{recipe.title}</Text>
               <View style={styles.actionRow}>
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={copy('Start cooking ', '开始烹饪') + recipe.title}
                   style={styles.playButton}
                   onPress={() => handlePlayPress(recipe)}
                   activeOpacity={0.7}
@@ -597,7 +568,7 @@ export function PlanScreen() {
       .filter((recipe, index, list) => list.findIndex((entry) => entry.id === recipe.id) === index)
       .filter((recipe) => !queue.some((item) => item.recipe.id === recipe.id))
       .filter((recipe) => !searchTerm || recipe.title.toLowerCase().includes(searchTerm));
-    const candidates: Array<{ key: string; recipe: Recipe; existing?: QueueItem }> = [
+    const candidates: { key: string; recipe: Recipe; existing?: QueueItem }[] = [
       ...unscheduled.map((item) => ({ key: `queue-${item.recipe.id}-${item.addedAt}`, recipe: item.recipe, existing: item })),
       ...browseCandidates.map((recipe) => ({ key: `browse-${recipe.id}`, recipe })),
     ];
@@ -811,7 +782,6 @@ export function PlanScreen() {
               label={copy('Today', '今天')}
               onPress={() => {
                 setWeek(0);
-                setDay((today.getDay() + 6) % 7);
               }}
             />
           </View>
@@ -1199,6 +1169,50 @@ export function PlanScreen() {
     );
   }
 
+  // Mobile browsers do not consistently report negative overscroll. Keep both
+  // halves of the planner reachable even when the list fits on one screen.
+  if (Platform.OS === 'web') {
+    const periods = [
+      { mode: 'upcoming', label: copy('Upcoming', '接下来'), count: upcomingItems.length },
+      { mode: 'past', label: copy('Past', '过去'), count: pastItems.length },
+    ] as const;
+    return (
+      <BlurScreenWrapper title={copy('Meal plan', '餐食计划')}>
+        <View style={[styles.periods, { marginTop: headerHeight + 14 }]} accessibilityRole="tablist">
+          {periods.map(({ mode, label, count }) => {
+            const active = mode === viewMode;
+            return (
+              <TouchableOpacity
+                key={mode}
+                accessibilityRole="tab"
+                aria-selected={active}
+                disabled={mode === 'past' && !count}
+                style={[styles.period, active && { backgroundColor: '#204938' }]}
+                onPress={() => {
+                  closeAllSwipeables();
+                  setViewMode(mode);
+                }}
+              >
+                <Text style={{ color: active ? 'white' : '#355142', fontWeight: '600' }}>
+                  {label} · {count}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <FlatList
+          key={viewMode}
+          data={displayItems}
+          keyExtractor={item => item.recipe.id + '-' + item.addedAt}
+          renderItem={renderItem}
+          ListEmptyComponent={renderEmptyState}
+          onScrollBeginDrag={() => closeAllSwipeables()}
+          contentContainerStyle={[styles.listContent, { paddingBottom: tabBarHeight + 16 }]}
+        />
+      </BlurScreenWrapper>
+    );
+  }
+
   return (
     <BlurScreenWrapper title={t('navigation.tabs.queue')}>
       {/* Top indicator - shows when pulling down in Upcoming view (only if there are past items) */}
@@ -1251,6 +1265,21 @@ export function PlanScreen() {
 }
 
 const styles = StyleSheet.create({
+  periods: {
+    flexDirection: 'row',
+    backgroundColor: '#e9ede3',
+    marginHorizontal: 16,
+    marginBottom: 6,
+    padding: 4,
+    borderRadius: 26,
+  },
+  period: {
+    flex: 1,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 22,
+  },
   listContent: {
     flexGrow: 1,
   },
@@ -1306,7 +1335,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   rowContainer: {
-    backgroundColor: Colors.background,
+    backgroundColor: Platform.OS === 'web' ? '#faf9f4' : Colors.background,
     position: 'relative',
   },
   recipeRow: {
@@ -1316,7 +1345,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
   },
   recipeRowPast: {
-    opacity: 0.6,
+    opacity: Platform.OS === 'web' ? 1 : 0.6,
   },
   divider: {
     height: StyleSheet.hairlineWidth,
@@ -1341,7 +1370,7 @@ const styles = StyleSheet.create({
   },
   addedTime: {
     ...Typography.footnote,
-    color: '#8E8E93',
+    color: Platform.OS === 'web' ? '#53675a' : '#8E8E93',
   },
   doneBadge: {
     fontSize: 10,

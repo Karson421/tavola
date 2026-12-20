@@ -4,7 +4,6 @@ import {
   View,
   Text,
   ScrollView,
-  Image,
   TouchableOpacity,
   StyleSheet,
   useWindowDimensions,
@@ -16,9 +15,6 @@ import {
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useTranslation } from 'react-i18next';
 
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
@@ -47,9 +43,13 @@ import {localImageRecipeIds} from '../data/homePageData';
 import { isAIRecipeId, saveLocalAIRecipe } from '../services/localAIRecipes';
 import * as ImagePicker from 'expo-image-picker';
 import { RecipeImage } from '../components/RecipeImage';
-import { formatCalories, formatIngredientAmount, formatRecipeTime, isNonScalableIngredient } from '../utils/recipeDisplay';
+import { formatCalories, formatIngredientAmount, isNonScalableIngredient } from '../utils/recipeDisplay';
 
 
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 const RECENT_LOCAL_LIMIT = 20;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
@@ -64,26 +64,6 @@ function formatTime(minutes: number): string {
   return `${minutes}m`;
 }
 
-function getDifficultyLabel(level: number): string {
-  const labels = ['Easy', 'Simple', 'Medium', 'Hard', 'Expert'];
-  return labels[Math.min(level - 1, 4)];
-}
-
-function toRoman(num: number): string {
-  const romanNumerals: [number, string][] = [
-    [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
-  ];
-  let result = '';
-  for (const [value, symbol] of romanNumerals) {
-    while (num >= value) {
-      result += symbol;
-      num -= value;
-    }
-  }
-  return result;
-}
-
-// Format scheduled time for toast
 function formatQuantity(quantity: number): string {
   // Remove unnecessary decimal places
   if (Number.isInteger(quantity)) {
@@ -202,7 +182,7 @@ export function RecipeDetailScreen() {
       }
     };
     checkFavoriteStatus();
-  }, [recipeId, isAIRecipe]);
+  }, [recipeId, isAIRecipe, favouriteKey]);
 
   const handleToggleFavorite = useCallback(async () => {
     if (favoriteLoading) return;
@@ -246,7 +226,7 @@ export function RecipeDetailScreen() {
     } finally {
       setFavoriteLoading(false);
     }
-  }, [recipeId, isAIRecipe, favoriteLoading, showToast, t]);
+  }, [recipeId, isAIRecipe, favouriteKey, favoriteLoading, showToast, t]);
 
   useEffect(() => {
     const task = InteractionManager.runAfterInteractions(() => {
@@ -285,7 +265,7 @@ export function RecipeDetailScreen() {
     return () => {
       isMounted = false;
     };
-  }, [i18n.language, recipeId]);
+  }, [i18n.language, recipeId, isAIRecipe]);
 
   useEffect(() => {
     const task = InteractionManager.runAfterInteractions(() => {
@@ -622,17 +602,18 @@ export function RecipeDetailScreen() {
         >
           <View style={styles.contentContainer}>
             <View style={styles.actionButtonsRow}>
-              <TouchableOpacity style={styles.actionButton} onPress={handlePlayPress}>
+              <TouchableOpacity accessibilityRole="button" style={styles.actionButton} onPress={handlePlayPress}>
                 {Platform.OS === 'ios' ? (
-                  <SymbolView name="play.fill" size={22} tintColor="#0ECD87" />
+                  <SymbolView name="play.fill" size={22} tintColor="#FFFFFF" />
                 ) : (
-                  <Play size={22} color="#0ECD87" weight="fill" />
+                  <Play size={22} color="#FFFFFF" weight="fill" />
                 )}
                 <Text style={styles.actionButtonText}>{t('recipes.start')}</Text>
               </TouchableOpacity>
               <View style={styles.actionButtonsSpacer} />
               {!desktop && <TouchableOpacity
                 style={[styles.iconButton, { backgroundColor: '#FAEAD1' }]}
+                accessibilityRole="button" accessibilityLabel={i18n.language.startsWith('zh')?'计划这道菜':'Plan this meal'}
                 onPress={handleCalendarPress}
               >
                 {Platform.OS === 'ios' ? (
@@ -643,6 +624,7 @@ export function RecipeDetailScreen() {
               </TouchableOpacity>}
               <TouchableOpacity
                 style={[styles.iconButton, { backgroundColor: '#DFE1F5', marginLeft: 4 }]}
+                accessibilityRole="button" accessibilityLabel={i18n.language.startsWith('zh')?'询问这道菜':'Ask AI about this recipe'}
                 onPress={() => navigation.navigate('AIModal', { recipe })}
               >
                 {Platform.OS === 'ios' ? (
@@ -1146,14 +1128,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#CFF2E5',
+    backgroundColor: '#1b4937',
     height: 48,
     paddingHorizontal: Spacing.xl,
     borderRadius: 999,
     gap: Spacing.xs,
   },
   actionButtonText: {
-    color: '#0ECD87',
+    color: '#FFFFFF',
     fontSize: 17,
     fontWeight: '600',
   },

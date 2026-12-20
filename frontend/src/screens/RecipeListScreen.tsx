@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import {Action, desk, useDesktop, useCopy} from '../components/KitchenDesktop';
+import {Action, desk, useCopy} from '../components/KitchenDesktop';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -131,7 +131,7 @@ function FeaturedCard({ recipe, onPress }: FeaturedCardProps) {
   const featuredImageSource = recipe.localImage || (recipe.image ? { uri: recipe.image } : null);
 
   return (
-    <TouchableOpacity style={styles.featuredCard} onPress={onPress} activeOpacity={0.9}>
+    <TouchableOpacity accessibilityRole="button" style={styles.featuredCard} onPress={onPress} activeOpacity={0.9}>
       <RecipeImage source={featuredImageSource} style={styles.featuredImage} placeholderStyle={styles.featuredImage} />
       <LinearGradient
         colors={['transparent', 'rgba(0,0,0,0.7)']}
@@ -267,16 +267,6 @@ export function RecipeListScreen() {
   const [recommendedPick, setEditorPick] = useState<Recipe | null>(null);
   const editorPick = recommendedPick ?? (Platform.OS === "web" ? featuredRecipe as Recipe : null);
   const lastLanguageRef = React.useRef(i18n.language);
-
-  // Section title mapping for navigation
-  const sectionTitleKeys: Record<string, string> = {
-    'For You': 'recipes.sections.recommendations',
-    'Quick & Easy': 'recipes.sections.quickRecipes',
-    'Popular This Week': 'recipes.sections.popular',
-    'Recently Viewed': 'recipes.sections.recent',
-    'Recently Cooked': 'recipes.sections.recentlyCooked',
-    'User Import': 'recipes.sections.userImport',
-  };
 
   const prefetchImages = useCallback((recipes: Recipe[]) => {
     recipes.forEach((recipe) => {
@@ -420,7 +410,6 @@ export function RecipeListScreen() {
     }
     try {
       await refreshEditorPick();
-      console.log('[Discover] manual refresh start');
 
       const currentForYouIds = (forYouRecipes ?? [])
         .slice(0, FOR_YOU_RECIPES_DISPLAY_LIMIT)
@@ -444,17 +433,13 @@ export function RecipeListScreen() {
       const excludeForPopular = Array.from(new Set([...forYouIds, ...quickIds]));
       await refreshPopularRecipes(excludeForPopular);
 
-      console.log('[Discover] manual refresh done', {
-        forYouCount: forYou.length,
-        quickCount: quickRecipes.length,
-      });
       lastBottomRefreshAtRef.current = Date.now();
     } finally {
       setIsBottomRefreshing(false);
       setIsPullRefreshing(false);
       bottomRefreshInFlightRef.current = false;
     }
-  }, [refreshEditorPick, refreshForYouRecipes, refreshQuickRecipes, forYouRecipes, quickRecipes]);
+  }, [refreshEditorPick, refreshForYouRecipes, refreshQuickRecipes, refreshPopularRecipes, forYouRecipes, quickRecipes]);
 
   const handleDiscoverScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     // Keep tracking scroll direction (used by other logic / future tweaks),
@@ -724,7 +709,7 @@ export function RecipeListScreen() {
     if (!usedCache) {
       await refreshForYouRecipes();
     }
-  }, [refreshForYouRecipes]);
+  }, [refreshForYouRecipes, prefetchImages]);
 
   const loadQuickRecipes = useCallback(async () => {
     let usedCache = false;
@@ -753,7 +738,7 @@ export function RecipeListScreen() {
     if (!usedCache) {
       await refreshQuickRecipes();
     }
-  }, [refreshQuickRecipes]);
+  }, [refreshQuickRecipes, prefetchImages]);
 
   const loadPopularRecipes = useCallback(async () => {
     let usedCache = false;
@@ -782,7 +767,7 @@ export function RecipeListScreen() {
     if (!usedCache) {
       await refreshPopularRecipes();
     }
-  }, [refreshPopularRecipes]);
+  }, [refreshPopularRecipes, prefetchImages]);
 
   useEffect(() => {
     const ensureCacheVersion = async () => {
@@ -994,7 +979,6 @@ export function RecipeListScreen() {
         const now = Date.now();
         focusInFlightRef.current = true;
 
-        console.log('[Discover] focus start');
 
         try {
           const {
@@ -1006,18 +990,14 @@ export function RecipeListScreen() {
           } = focusCallbacksRef.current;
 
           const pendingBeforeSync = await hasPendingRecentRecipeQueue();
-          console.log('[Discover] pending queue before sync:', pendingBeforeSync);
 
           if (pendingBeforeSync) {
             const token = await getTokenForRequest();
-            console.log('[Discover] token available:', Boolean(token));
             await syncRecentRecipeQueue({ token });
           }
 
           if (!isActive) return;
 
-          const pendingAfterSync = pendingBeforeSync ? await hasPendingRecentRecipeQueue() : false;
-          console.log('[Discover] pending queue after sync:', pendingAfterSync);
 
           // Recent sections should update promptly when returning to Discover.
           if (now - lastRecentHandledAtRef.current >= DISCOVER_RECENT_FOCUS_THROTTLE_MS) {
@@ -1169,11 +1149,11 @@ export function RecipeListScreen() {
       { title: t('recipes.sections.userImport'), key: 'User Import', data: importedSectionPreview },
     ];
   }, [
+    t,
     forYouSectionPreview,
     quickSectionPreview,
     popularSectionData,
     importedSectionPreview,
-    importedLoaded,
     recentlyViewedSectionData,
     recentlyViewedLoaded,
     recentlyCookedSectionData,
@@ -1238,6 +1218,16 @@ export function RecipeListScreen() {
 
   const copy = useCopy();
   const viewport = useWindowDimensions();
+  const addFridgePhoto = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes:['images'], quality:0.8 });
+      if (!result.canceled && result.assets[0]?.uri) {
+        navigation.navigate('AIModal', { images:[result.assets[0].uri] });
+      }
+    } catch {
+      window.alert(copy('This photo could not be opened. Try another image.', '无法打开这张照片，请尝试其他图片。'));
+    }
+  };
   const desktopScrollRef = React.useRef<ScrollView>(null);
   useFocusEffect(
     useCallback(() => {
@@ -1272,11 +1262,7 @@ export function RecipeListScreen() {
               <Text style={desk.text}>{copy('Start with a photo or tell me what you have.', '上传照片，或告诉我手边有哪些食材。')}</Text>
             </View>
             <Action label={copy('✦  Ask AI','✦  问 AI')} onPress={()=>navigation.navigate('AIModal')}/>
-            <Action label={copy('＋  Add fridge photo','＋  上传冰箱照片')} selected onPress={async()=>{
-
-              const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.8});
-              if(!result.canceled) navigation.navigate('AIModal',{images:[result.assets[0].uri]});
-            }}/>
+            <Action label={copy('＋  Add fridge photo','＋  上传冰箱照片')} selected onPress={addFridgePhoto}/>
           </View>
           {editorPick && (
             <TouchableOpacity accessibilityRole="button" onPress={() => handleRecipePress(editorPick)}
@@ -1355,6 +1341,17 @@ export function RecipeListScreen() {
           />
         }
       >
+        {Platform.OS === 'web' && (
+          <View style={{marginHorizontal:16,marginTop:46,marginBottom:14,gap:14}}>
+            <Text accessibilityRole="header" style={{fontFamily:'Georgia, serif',fontSize:viewport.width<360?25:30,letterSpacing:-.9,color:'#183e30'}}>
+              {copy('What’s in your fridge?', '冰箱里有什么？')}
+            </Text>
+            <View style={desk.row}>
+              <Action label={copy('＋ Add fridge photo','＋ 上传冰箱照片')} selected onPress={addFridgePhoto}/>
+              <Action label={copy('Ask AI','问 AI')} onPress={()=>navigation.navigate('AIModal')}/>
+            </View>
+          </View>
+        )}
         {/* Featured Recipe */}
         {editorPick ? (
           <View style={styles.featuredContainer}>
@@ -1399,7 +1396,7 @@ const styles = StyleSheet.create({
   },
   featuredCard: {
     width: '100%',
-    aspectRatio: 1 / ASPECT_RATIO,
+    aspectRatio: Platform.OS === 'web' ? 1.17 : 1 / ASPECT_RATIO,
     borderRadius: BorderRadius.xl,
     borderCurve: 'continuous',
     overflow: 'hidden',

@@ -1,3 +1,4 @@
+import {normalizeIngredientKey} from '../utils/groceryKey';
 import {API_CONFIG} from '../config/api';
 import {useQueue} from '../context/QueueContext';
 import {useGrocery} from '../context/GroceryContext';
@@ -117,7 +118,7 @@ interface MenuItemProps {
 
 function MenuItem({ icon: Icon, sfSymbol, title, subtitle, isLast, isDestructive, onPress }: MenuItemProps) {
   return (
-    <TouchableOpacity style={styles.menuItem} onPress={onPress} activeOpacity={0.7}>
+    <TouchableOpacity accessibilityRole="button" style={styles.menuItem} onPress={onPress} activeOpacity={0.7}>
       <View style={styles.itemContent}>
         <View style={styles.iconContainer}>
           {Platform.OS === 'ios' ? (
@@ -145,7 +146,7 @@ function MenuItem({ icon: Icon, sfSymbol, title, subtitle, isLast, isDestructive
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
   const desktop = useDesktop();
   return (
-    <View style={[styles.section,desktop && {marginTop:0,padding:16,borderRadius:18,backgroundColor:'white'}]}>
+    <View style={[styles.section,Platform.OS === 'web' && !desktop && styles.compactSection,desktop && {marginTop:0,padding:16,borderRadius:18,backgroundColor:'white'}]}>
       {title && <Text style={styles.sectionTitle}>{title}</Text>}
       {children}
     </View>
@@ -156,6 +157,7 @@ export function UserProfileScreen() {
   const { t } = useTranslation();
   const desktop = useDesktop();
   const copy = useCopy();
+  const compactWeb = Platform.OS === 'web' && !desktop;
   const navigation = useNavigation<NavigationProp>();
   const [catalogue,setCatalogue]=useState<number|null>(null);
   useFocusEffect(React.useCallback(()=>{
@@ -291,11 +293,12 @@ export function UserProfileScreen() {
     <>
       <BlurScreenWrapper hideHeader={desktop} title={t('navigation.tabs.profile')}>
         <ScrollView
-          style={desktop ? {backgroundColor:'#faf9f4'} : undefined}
+          style={Platform.OS === 'web' ? {backgroundColor:'#faf9f4'} : undefined}
           contentContainerStyle={[
             styles.scrollContent,
+            compactWeb && {paddingHorizontal:16},
             desktop && {maxWidth:1040,width:'100%',alignSelf:'center'},
-            { paddingTop: desktop ? 42 : headerHeight, paddingBottom: tabBarHeight + insets.bottom },
+            { paddingTop: desktop ? 42 : headerHeight + (compactWeb ? 16 : 0), paddingBottom: tabBarHeight + insets.bottom + (compactWeb ? 22 : 0) },
           ]}
         >
           {loading ? (
@@ -305,7 +308,7 @@ export function UserProfileScreen() {
               <View style={desktop ? {flexDirection:'row',gap:44,alignItems:'flex-start',paddingHorizontal:28} : undefined}>
               <View style={desktop ? {width:'35%',gap:12} : undefined}>
               {/* Profile Header */}
-              <View style={[styles.profileHeader,desktop && {flexDirection:'column',alignItems:'flex-start',padding:28,backgroundColor:'#183e30',borderRadius:20,gap:18}]}>
+              <View style={[styles.profileHeader,compactWeb && styles.compactProfile,desktop && {flexDirection:'column',alignItems:'flex-start',padding:28,backgroundColor:'#183e30',borderRadius:20,gap:18}]}>
                 <View style={styles.avatarContainer}>
                    {!profile.isLoggedIn || profile.email==='demo@example.com' ? (
                     <View style={{width:80,height:80,borderRadius:40,backgroundColor:'#ffcf78',alignItems:'center',justifyContent:'center'}}>
@@ -322,24 +325,24 @@ export function UserProfileScreen() {
                   )}
                 </View>
                 <View style={desktop ? {gap:3} : styles.profileInfo}>
-                  <Text style={[styles.profileName,desktop && {color:'#fffaf0',fontFamily:'Georgia, serif',fontSize:36,lineHeight:43}]}>
+                  <Text style={[styles.profileName,compactWeb && {fontFamily:'Georgia, serif',fontSize:28,lineHeight:34,color:'#fffaf0'},desktop && {color:'#fffaf0',fontFamily:'Georgia, serif',fontSize:36,lineHeight:43}]}>
                     {profile.isLoggedIn ? profile.name : 'Demo'}
                   </Text>
-                  <Text style={[styles.profileEmail,desktop && {color:'#cee0cf'}]}>
+                  <Text style={[styles.profileEmail,compactWeb && {fontSize:14},Platform.OS==='web' && {color:'#cee0cf'}]}>
                     {profile.isLoggedIn ? profile.email : copy('Your sample kitchen','你的示例厨房')}
                   </Text>
                 </View>
               </View>
 
-              {desktop && <>
-                <View style={{backgroundColor:'#edf0e6',borderRadius:18,paddingHorizontal:22}}>
+              {Platform.OS === 'web' && <>
+                <View style={{marginTop:compactWeb?12:0,backgroundColor:'#edf0e6',borderRadius:18,paddingHorizontal:22}}>
                   {[{label:copy('Planned meals','已计划餐食'),value:queue.length,screen:'Planner'},
-                    {label:copy('Grocery entries','采购条目'),value:items.length,screen:'Groceries'}].map(entry=>
-                    <TouchableOpacity accessibilityRole="button" key={entry.screen} style={[desk.row,{paddingVertical:18}]} onPress={()=>navigation.navigate('MainTabs',{screen:entry.screen} as never)}>
+                    {label:copy('Grocery items','购物清单'),value:new Set(items.map(item=>normalizeIngredientKey(item.name))).size,screen:'Groceries'}].map(entry=>
+                    <TouchableOpacity accessibilityRole="button" key={entry.screen} style={[desk.row,{paddingVertical:compactWeb?12:18}]} onPress={()=>navigation.navigate('MainTabs',{screen:entry.screen} as never)}>
                       <Text style={[desk.text,{flex:1}]}>{entry.label}</Text><Text style={desk.text}>{entry.value}   →</Text>
                     </TouchableOpacity>)}
                 </View>
-                {catalogue!==null && <Text style={{color:'#566956',padding:6}}>{catalogue}{copy(' recipes in your library',' 道馆藏食谱')}</Text>}
+                {desktop && catalogue!==null && <Text style={{color:'#566956',padding:6}}>{catalogue}{copy(' recipes in your library',' 道馆藏食谱')}</Text>}
               </>}
               </View>
               <View style={desktop ? {flex:1,gap:22} : undefined}>
@@ -456,6 +459,18 @@ export function UserProfileScreen() {
 
 const styles = StyleSheet.create({
   scrollContent: {},
+  compactProfile: {
+    backgroundColor: '#183e30',
+    borderRadius: 20,
+    paddingVertical: 18,
+  },
+  compactSection: {
+    backgroundColor: 'white',
+    borderRadius: 18,
+    marginTop: 14,
+    paddingTop: 18,
+    paddingBottom: 4,
+  },
   // Profile Header
   profileHeader: {
     flexDirection: 'row',

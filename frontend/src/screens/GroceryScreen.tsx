@@ -1,3 +1,4 @@
+import {normalizeIngredientKey} from '../utils/groceryKey';
 import {Action, desk, useDesktop, useCopy} from '../components/KitchenDesktop';
 import React, { useRef, useState, useCallback, useMemo } from 'react';
 import {
@@ -27,7 +28,7 @@ import {
   getIngredientCategory,
   type GroceryCategoryKey,
 } from '../utils/ingredientCategory';
-import type { GroceryItem, RootTabParamList } from '../types';
+import type { RootTabParamList } from '../types';
 import { hasPendingGroceryQueue, syncGroceryQueue } from '../services/grocerySync';
 import { getAuthTokenAsync } from '../services/session';
 
@@ -225,44 +226,6 @@ function formatQuantity(quantity: number): string {
   return parseFloat(formatted).toString();
 }
 
-// 规范化食材名称（用于合并匹配）
-// 这个函数与 ingredientStandardizer 中的 normalizeKey 逻辑相同
-function normalizeIngredientKey(name: string): string {
-  let cleaned = name.toLowerCase().trim();
-
-  // 移除括号内容
-  cleaned = cleaned.replace(/\([^)]*\)/g, '');
-
-  // 移除常见前缀
-  cleaned = cleaned.replace(/^(additional|extra|optional|more|less|some|any|a\s+|an\s+)\s+/i, '');
-
-  // 移除 "for ..." 后缀
-  cleaned = cleaned.replace(/\s+for\s+.*$/i, '');
-
-  // 移除逗号后的描述
-  cleaned = cleaned.replace(/,\s*(diced|chopped|sliced|melted|drained|mashed|boneless|skinless|ground|finely|thinly|thickly|crushed|shredded|grated|cooked|raw|fresh|frozen|canned|peeled|seeded|cored|trimmed|cleaned|washed|whole|halved|quartered|cubed|julienned|matchstick|optional|for garnish|to taste|as needed|pieces?|chunks?|slices?|diced|minced|beaten|separated|softened|chilled|warmed|condensed|nonfat|double|single|top|bottom|cut\s+into|1-.*).*$/i, '');
-
-  // 移除末尾标点
-  cleaned = cleaned.replace(/[.,;:!?]+$/, '');
-
-  // 规范化空格
-  cleaned = cleaned.replace(/\s+/g, ' ');
-
-  // 简单复数处理
-  if (cleaned.endsWith('ies') && cleaned.length > 3) {
-    cleaned = cleaned.slice(0, -3) + 'y';
-  } else if (cleaned.endsWith('es') && cleaned.length > 3 && !cleaned.endsWith('ses') && !cleaned.endsWith('xes') && !cleaned.endsWith('zes')) {
-    cleaned = cleaned.slice(0, -2);
-  } else if (cleaned.endsWith('s') && !cleaned.endsWith('ss') && cleaned.length > 1) {
-    const uncountableNouns = ['rice', 'cheese', 'fish', 'bread', 'water', 'milk', 'sugar', 'salt', 'flour', 'butter', 'oil', 'vinegar', 'honey', 'yogurt', 'meat', 'chicken', 'beef', 'pork', 'lamb', 'turkey'];
-    if (!uncountableNouns.includes(cleaned)) {
-      cleaned = cleaned.slice(0, -1);
-    }
-  }
-
-  return cleaned.trim();
-}
-
 // 合并后的食材项类型
 interface MergedGroceryItem {
   id: string; // 使用第一个原始项的 id 作为主 id
@@ -272,7 +235,7 @@ interface MergedGroceryItem {
   isCompleted: boolean;
   originalIds: string[]; // 所有被合并的原始项的 id
   hasMultipleUnits: boolean; // 是否有多个不同的单位
-  unitGroups: Array<{ quantity: number; unit: string }>; // 按单位分组的数量列表
+  unitGroups: { quantity: number; unit: string }[]; // 按单位分组的数量列表
   sources: string[]; // 来源菜谱（本机记录）
 }
 
@@ -299,9 +262,6 @@ export function GroceryScreen() {
         try {
           // 检查是否有待同步的操作
           const pendingBeforeSync = await hasPendingGroceryQueue();
-          if (__DEV__) {
-            console.log('[GroceryScreen] pending queue before sync:', pendingBeforeSync);
-          }
 
           if (pendingBeforeSync) {
             // 获取 token 并同步队列
@@ -383,7 +343,6 @@ export function GroceryScreen() {
 
         if (sameUnit && existing.quantity != null && converted.quantity != null) {
           // 单位相同，累加数量（使用转换后的数量）
-          const oldQuantity = existing.quantity;
           // 如果 unitGroups 为空，先初始化（在累加之前）
           if (existing.unitGroups.length === 0 && existing.quantity != null && existing.unit) {
             existing.unitGroups.push({ quantity: existing.quantity, unit: existing.unit });
@@ -397,9 +356,6 @@ export function GroceryScreen() {
           } else if (converted.quantity != null && converted.unit) {
             existing.unitGroups.push({ quantity: converted.quantity, unit: converted.unit });
           }
-          // if (__DEV__) {
-          //   console.log(`[合并] 数量累加: ${oldQuantity} + ${converted.quantity} = ${existing.quantity}`);
-          // }
         } else if (!sameUnit) {
           // 单位不同，标记为有多个单位，但仍然合并在一起
           existing.hasMultipleUnits = true;
@@ -475,12 +431,6 @@ export function GroceryScreen() {
     // }
 
     const result = Array.from(mergedMap.values());
-    if (__DEV__) {
-      console.log('[GroceryScreen] Merged result:', result.length, 'items');
-      if (result.length > 0) {
-        console.log('[GroceryScreen] First merged item:', JSON.stringify(result[0], null, 2));
-      }
-    }
     return result;
   }, [items]);
 
@@ -585,7 +535,7 @@ export function GroceryScreen() {
     }
 
     if(desktop) return <View style={[desk.row,{paddingVertical:12,borderBottomWidth:1,borderColor:'#e8ece3',alignItems:'center'}]}>
-      <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{checked:item.isCompleted}} style={[desk.row,{flex:1,minHeight:44,alignItems:'flex-start'}]} onPress={()=>handleItemPress(item)}>
+      <TouchableOpacity accessibilityRole="checkbox" aria-checked={item.isCompleted} style={[desk.row,{flex:1,minHeight:44,alignItems:'flex-start'}]} onPress={()=>handleItemPress(item)}>
         <Text style={{color:item.isCompleted?'#215d3b':'#8a9a8c',fontSize:22,lineHeight:26}}>{item.isCompleted?'✓':'○'}</Text>
         <View style={{flex:1,minWidth:0}}>
           <Text style={[desk.text,{textDecorationLine:item.isCompleted?'line-through':'none',color:item.isCompleted?'#7d8f80':'#203e31'}]} numberOfLines={2}>{item.name}</Text>
@@ -624,6 +574,9 @@ export function GroceryScreen() {
         rightThreshold={40}
       >
         <TouchableOpacity
+          accessible
+          accessibilityRole="checkbox"
+          aria-checked={item.isCompleted}
           activeOpacity={0.85}
           onPress={() => handleItemPress(item)}
           style={styles.itemRow}
@@ -698,6 +651,8 @@ export function GroceryScreen() {
 
     return (
       <TouchableOpacity
+        accessibilityLabel={copy('Clear shopping list', '清空购物清单')}
+        accessibilityRole="button"
         onPress={handleTrashPress}
         style={styles.headerButton}
       >
@@ -717,31 +672,22 @@ export function GroceryScreen() {
     );
   };
 
-  if (__DEV__) {
-    console.log('[GroceryScreen] Render - isLoading:', isLoading, 'items.length:', items.length, 'mergedItems.length:', mergedItems.length);
-  }
 
-  if(desktop){
-    const left=mergedItems.filter(item=>!item.isCompleted);
-    const submit=()=>{if(draft.trim()){void addToGrocery(draft.trim());setDraft('')}};
-    const purchased=mergedItems.length-left.length;
-    const visibleSections = groupedSections
-      .map(section=>({...section, items: hideDone ? section.items.filter(item=>!item.isCompleted) : section.items}))
-      .filter(section=>section.items.length>0);
-    return <View style={desk.page}><View style={[desk.inner,{maxWidth:820,gap:20}]}>
-      <View style={[desk.row,{justifyContent:'space-between'}]}>
-        <Text style={desk.title}>{copy('Groceries','购物清单')}</Text>
-        {mergedItems.length>0 && <Text style={desk.text}>{purchased} / {mergedItems.length} {copy('purchased','已购')}</Text>}
-      </View>
+  const left = mergedItems.filter(item => !item.isCompleted);
+  const submit=()=>{if(draft.trim()){void addToGrocery(draft.trim());setDraft('')}};
+  const purchased=mergedItems.length-left.length;
+  const controls = (
+    <View style={{ gap: desktop ? 20 : 12 }}>
       <View style={{height:5,borderRadius:4,backgroundColor:'#e5e8df',overflow:'hidden'}}>
         <View style={{backgroundColor:'#417550',height:5,width:mergedItems.length ? (100*purchased/mergedItems.length+'%') as `${number}%` : 0}}/>
       </View>
       <View style={{flexDirection:'row',alignItems:'center',gap:8,paddingLeft:16,paddingRight:6,paddingVertical:6,borderWidth:1,borderStyle:'solid',borderColor:inputFocused?'#204938':'#dde4d8',backgroundColor:'#fff',borderRadius:24,shadowColor:'#183e30',shadowOpacity:inputFocused?0.1:0.05,shadowRadius:14,shadowOffset:{width:0,height:4},elevation:2}}>
         <Plus size={18} color={inputFocused?'#204938':'#7a8c7d'} weight="bold"/>
         <TextInput
-          placeholder={copy('Add an ingredient — press Enter to add','添加食材，按回车快速加入')}
-          placeholderTextColor="#8c9b8e"
-          style={[desk.text,{flex:1,minWidth:0,fontSize:15,color:'#183e30',backgroundColor:'transparent',borderWidth:0,paddingVertical:10,paddingHorizontal:0},Platform.OS==='web'?({outlineStyle:'none'} as any):null]}
+          accessibilityLabel={copy('Ingredient name', '食材名称')}
+          placeholder={desktop ? copy('Add an ingredient — press Enter to add','添加食材，按回车快速加入') : copy('Add an ingredient','添加食材')}
+          placeholderTextColor="#607261"
+          style={[desk.text,{flex:1,minWidth:0,fontSize:16,color:'#183e30',backgroundColor:'transparent',borderWidth:0,paddingVertical:10,paddingHorizontal:0},Platform.OS==='web'?({outlineStyle:'none'} as any):null]}
           value={draft}
           onChangeText={setDraft}
           onFocus={()=>setInputFocused(true)}
@@ -761,7 +707,7 @@ export function GroceryScreen() {
           onPress={submit}
           disabled={!draft.trim()}
           activeOpacity={0.8}
-          style={{flexDirection:'row',alignItems:'center',gap:5,height:38,paddingHorizontal:16,borderRadius:19,backgroundColor:draft.trim()?'#204938':'#dfe6da'}}
+          style={{flexDirection:'row',alignItems:'center',gap:5,height:42,paddingHorizontal:16,borderRadius:21,backgroundColor:draft.trim()?'#204938':'#dfe6da'}}
         >
           <Text style={{color:draft.trim()?'#fffdf5':'#8c9b8e',fontWeight:'700',fontSize:13}}>{copy('Add','添加')}</Text>
         </TouchableOpacity>
@@ -770,8 +716,22 @@ export function GroceryScreen() {
         <Text style={[desk.text,{flex:1}]}>{copy('To buy','待购买')} · {left.length}</Text>
         <Action label={hideDone?copy('Show all','显示全部'):copy('Hide purchased','隐藏已购')} onPress={()=>setHideDone(!hideDone)}/>
       </View>}
+    </View>
+  );
+
+  if (desktop) {
+    const visibleSections = groupedSections
+      .map(section=>({...section, items: hideDone ? section.items.filter(item=>!item.isCompleted) : section.items}))
+      .filter(section=>section.items.length>0);
+    return <View style={desk.page}><View style={[desk.inner,{maxWidth:820,gap:20}]}>
+      <View style={[desk.row,{justifyContent:'space-between'}]}>
+        <Text style={desk.title}>{copy('Groceries','购物清单')}</Text>
+        {mergedItems.length>0 && <Text style={desk.text}>{purchased} / {mergedItems.length} {copy('purchased','已购')}</Text>}
+      </View>
+      {controls}
       <ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:40,gap:8}}>
-        {!mergedItems.length && <View style={{alignItems:'center',paddingTop:48,gap:14}}>
+        {isLoading && !mergedItems.length && <Text style={desk.text}>{copy('Loading groceries…','正在读取清单…')}</Text>}
+        {!isLoading && !mergedItems.length && <View style={{alignItems:'center',paddingTop:48,gap:14}}>
           <Text style={[desk.title,{fontSize:28}]}>{copy('What do you need?','今天需要买些什么？')}</Text>
           <Text style={desk.text}>{copy('Type an ingredient above or add a recipe’s ingredients in one go.','直接输入食材，或从食谱一次加入所需食材。')}</Text>
           <Action label={copy('Browse recipes','浏览食谱')} onPress={()=>navigation.navigate('Discover')}/>
@@ -802,7 +762,25 @@ export function GroceryScreen() {
     <>
       <BlurScreenWrapper title={t('navigation.tabs.groceries')} headerRight={renderHeaderRight()}>
         <View style={{ flex: 1 }} onTouchStart={handleListTouchStart}>
-          {mergedItems.length === 0 ? (
+          {Platform.OS === 'web' ? (
+            <FlatList
+              style={{ backgroundColor: '#faf9f4' }}
+              contentContainerStyle={{ paddingTop: headerHeight + 16, paddingBottom: tabBarHeight + 24 }}
+              data={hideDone ? left : mergedItems}
+              keyExtractor={item => item.id}
+              renderItem={renderItem}
+              keyboardShouldPersistTaps="handled"
+              onScrollBeginDrag={() => closeAllSwipeables()}
+              ListHeaderComponent={<View style={{ paddingHorizontal: 16, paddingBottom: 10 }}>{controls}</View>}
+              ListEmptyComponent={
+                <Text style={[desk.text, { padding: 24, textAlign: 'center' }]}>
+                  {isLoading ? copy('Loading groceries…','正在读取清单…')
+                    : mergedItems.length ? copy('Everything is bought.','已全部购买。')
+                    : copy('Add an ingredient above or start with a recipe.','在上方添加食材，或从食谱加入食材。')}
+                </Text>
+              }
+            />
+          ) : mergedItems.length === 0 ? (
             <View style={[styles.emptyContainer, { paddingTop: headerHeight, paddingBottom: tabBarHeight }]}>
               {renderEmpty()}
             </View>
@@ -841,7 +819,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
   },
   itemRow: {
-    backgroundColor: Colors.background,
+    backgroundColor: Platform.OS === 'web' ? '#faf9f4' : Colors.background,
   },
   itemContent: {
     flexDirection: 'row',
@@ -867,7 +845,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#E5E5EA',
+    backgroundColor: Platform.OS === 'web' ? '#e9eee4' : '#E5E5EA',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: Spacing.sm,
@@ -886,6 +864,7 @@ const styles = StyleSheet.create({
   },
   itemNameCompleted: {
     color: Colors.textSecondary,
+    textDecorationLine: Platform.OS === 'web' ? 'line-through' : 'none',
   },
   itemQuantity: {
     ...Typography.footnote,
@@ -906,8 +885,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkCircleCompleted: {
-    backgroundColor: Colors.text,
-    borderColor: Colors.text,
+    backgroundColor: Platform.OS === 'web' ? '#204938' : Colors.text,
+    borderColor: Platform.OS === 'web' ? '#204938' : Colors.text,
   },
   checkMark: {
     color: Colors.surface,

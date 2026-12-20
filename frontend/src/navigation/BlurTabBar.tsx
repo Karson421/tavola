@@ -38,8 +38,8 @@ const phosphorIcons: Record<string, typeof CalendarBlank> = {
   Profile: UserCircle,
 };
 
-const TAB_BAR_HEIGHT = 25;
-const GRADIENT_EXTRA = 25;
+const TAB_BAR_HEIGHT = Platform.OS === 'web' ? 62 : 25;
+const GRADIENT_EXTRA = Platform.OS === 'web' ? 0 : 25;
 
 export function useBlurTabBarHeight() {
   const insets = useSafeAreaInsets();
@@ -63,6 +63,10 @@ export function BlurTabBar({ state, descriptors, navigation }: BottomTabBarProps
     },
   });
 
+  const names:Record<string,string> = {
+    Discover:copy('Discover','发现'), Planner:copy('Plan','计划'), AI:copy('AI kitchen','AI 厨房'),
+    Groceries:copy('Groceries','购物'), Profile:copy('Account','账户'),
+  };
   if (desktop) {
     const labels = [copy('Discover','发现'),copy('Week plan','周计划'),copy('✦  AI kitchen','✦  AI 厨房'),copy('Groceries','购物清单'),copy('Account','账户')];
     return <View style={[desk.row,{backgroundColor:'#faf9f4',paddingHorizontal:44,paddingVertical:14,borderBottomWidth:1,borderColor:'#e2e5dc'}]}>
@@ -134,17 +138,19 @@ export function BlurTabBar({ state, descriptors, navigation }: BottomTabBarProps
             });
           };
 
-          const color = isFocused ? Colors.text : Colors.textSecondary;
+          const color = Platform.OS === 'web' ? (isFocused ? '#174833' : '#536657')
+            : isFocused ? Colors.text : Colors.textSecondary;
 
           return (
             <TouchableOpacity
               key={route.key}
               accessibilityRole="button"
               accessibilityState={isFocused ? { selected: true } : {}}
-              accessibilityLabel={options.tabBarAccessibilityLabel}
+              aria-current={Platform.OS === 'web' && isFocused ? 'page' : undefined}
+              accessibilityLabel={options.tabBarAccessibilityLabel ?? names[route.name]}
               onPress={onPress}
               onLongPress={onLongPress}
-              style={styles.tab}
+              style={[styles.tab,Platform.OS==='web' && {gap:4,borderTopWidth:2,borderTopColor:isFocused?'#21503d':'transparent'}]}
             >
               {Platform.OS === 'ios' ? (
                 <SymbolView
@@ -163,6 +169,7 @@ export function BlurTabBar({ state, descriptors, navigation }: BottomTabBarProps
                   );
                 })()
               )}
+              {Platform.OS === 'web' && <Text style={{fontSize:11,fontWeight:isFocused?'700':'500',color}}>{names[route.name]}</Text>}
             </TouchableOpacity>
           );
         })}
