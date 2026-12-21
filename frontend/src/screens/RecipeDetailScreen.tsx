@@ -39,7 +39,7 @@ import { getRecipeById } from '../services/api/recipeApi';
 import { DEV_MODE } from '../config/devMode';
 import { isLocalFavorite, toggleLocalFavorite } from '../services/localFavorites';
 import { getFavoriteStatus, toggleFavorite } from '../services/api/favoritesApi';
-import {localImageRecipeIds} from '../data/homePageData';
+import {localImageRecipeIds, recipeCover} from '../data/homePageData';
 import { isAIRecipeId, saveLocalAIRecipe } from '../services/localAIRecipes';
 import * as ImagePicker from 'expo-image-picker';
 import { RecipeImage } from '../components/RecipeImage';
@@ -560,7 +560,7 @@ export function RecipeDetailScreen() {
         {/* Fixed Hero Section */}
         <View style={[styles.heroContainer, desktop ? {right:undefined,top:96,left:inset,width:photoWidth,height:Math.min(photoWidth*1.05,Math.max(320,viewport.height-132)),borderRadius:20,overflow:'hidden'} : {height:viewport.height/2}]}>
           <RecipeImage
-            source={recipe.localImage || (recipe.image ? { uri: recipe.image } : null)}
+            source={recipeCover(recipe, 960)}
             style={styles.heroImage}
             placeholderStyle={styles.heroImage}
             placeholderLabel={recipe.title}

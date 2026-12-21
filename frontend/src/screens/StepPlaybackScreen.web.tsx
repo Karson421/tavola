@@ -207,7 +207,7 @@ export function StepPlaybackScreen() {
     <View style={[styles.rail, wide && { width: 300 }]}>
       {wide && (
         <Image
-          source={recipe.localImage || { uri: recipe.image }}
+          source={recipeCover(recipe, 960)}
           resizeMode="cover"
           style={{
             width: '100%',
@@ -495,3 +495,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 });
+import { recipeCover } from '../data/homePageData';

@@ -8,7 +8,7 @@
  * All 41 images are Gemini AI generated and stored in assets/generated/
  */
 
-import type { ImageSourcePropType } from 'react-native';
+import { Platform, type ImageSourcePropType } from 'react-native';
 import { recipes } from './recipes';
 import type { Recipe } from '../types';
 
@@ -131,3 +131,14 @@ export const devModeSections: HomePageSection[] = [
 
 // Export all recipe IDs that have local images (for reference)
 export const localImageRecipeIds = Object.keys(localImages);
+
+// LocalPreview.cs embeds the numeric catalogue ID in the last 12 UUID digits.
+// Resolve at render time so cached API rows also work without changing their IDs.
+export function recipeCover(recipe: Pick<Recipe, 'id' | 'image' | 'localImage'>, width: 480 | 960 = 480) {
+  const match = /^00000000-0000-4000-8000-(\d{12})$/.exec(recipe.id);
+  const id = match ? String(Number(match[1])) : recipe.id;
+  if (Platform.OS === 'web' && localImageRecipeIds.includes(id) && (!match || !recipe.image)) {
+    return { uri: `/recipe-covers/${id}-${width}.webp` };
+  }
+  return recipe.localImage || (recipe.image ? { uri: recipe.image } : undefined);
+}

@@ -40,7 +40,7 @@ interface GridRecipeCardProps {
 }
 
 function GridRecipeCard({ recipe, onPress }: GridRecipeCardProps) {
-  const imageSource = recipe.localImage ?? { uri: recipe.image };
+  const imageSource = recipeCover(recipe);
   const totalTime = (recipe.prepTime || 0) + (recipe.cookTime || 0);
 
   return (
@@ -219,3 +219,4 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
 });
+import { recipeCover } from '../data/homePageData';

@@ -17,6 +17,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Spacing, BorderRadius, Typography } from '../constants';
 import { BlurScreenWrapper, useBlurHeaderHeight } from '../components/BlurScreenWrapper';
 import { RecipeImage } from '../components/RecipeImage';
+import { recipeCover } from '../data/homePageData';
 import { formatCalories } from '../utils/recipeDisplay';
 import type { RootStackParamList, Recipe } from '../types';
 import { getImportedRecipeAsRecipe } from '../services/api/recipeApi';
@@ -44,7 +45,7 @@ interface GridRecipeCardProps {
 
 function GridRecipeCard({ recipe, onPress }: GridRecipeCardProps) {
   const viewport = useWindowDimensions();
-  const imageSource = recipe.localImage ?? (recipe.image ? { uri: recipe.image } : null);
+  const imageSource = recipeCover(recipe);
   const totalTime = (recipe.prepTime || 0) + (recipe.cookTime || 0);
   const calories = formatCalories(recipe);
 

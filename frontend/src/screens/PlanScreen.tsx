@@ -36,6 +36,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors, Spacing, BorderRadius, Typography } from '../constants';
 import { BlurScreenWrapper, useBlurHeaderHeight } from '../components/BlurScreenWrapper';
 import { RecipeImage } from '../components/RecipeImage';
+import { recipeCover } from '../data/homePageData';
 import { useBlurTabBarHeight } from '../navigation/BlurTabBar';
 import { useQueue, type QueueItem } from '../context/QueueContext';
 import { useToast } from '../context/ToastContext';
@@ -494,7 +495,7 @@ export function PlanScreen() {
             accessibilityLabel={recipe.title}
           >
             <RecipeImage
-              source={recipe.localImage || (recipe.image ? { uri: recipe.image } : null)}
+              source={recipeCover(recipe)}
               style={styles.recipeImage}
               placeholderStyle={styles.recipeImage}
               placeholderLabel={recipe.title}
@@ -922,7 +923,7 @@ export function PlanScreen() {
                           },
                         },
                         h(Image, {
-                          source: candidate.recipe.localImage || (candidate.recipe.image ? { uri: candidate.recipe.image } : undefined),
+                          source: recipeCover(candidate.recipe),
                           style: { width: '100%', height: '100%' },
                           resizeMode: 'cover',
                         })

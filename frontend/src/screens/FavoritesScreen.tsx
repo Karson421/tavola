@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors, Spacing, BorderRadius, Typography } from '../constants';
 import { BlurScreenWrapper, useBlurHeaderHeight } from '../components/BlurScreenWrapper';
 import { RecipeImage } from '../components/RecipeImage';
+import { recipeCover } from '../data/homePageData';
 import type { RootStackParamList, Recipe } from '../types';
 import {buildApiUrl} from '../config/api';
 import {getAuthTokenAsync} from '../services/session';
@@ -45,7 +46,7 @@ interface GridRecipeCardProps {
 }
 
 function GridRecipeCard({ recipe, onPress }: GridRecipeCardProps) {
-  const imageSource = recipe.localImage ?? { uri: recipe.image };
+  const imageSource = recipeCover(recipe);
   const totalTime = (recipe.prepTime || 0) + (recipe.cookTime || 0);
 
   return (

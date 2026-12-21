@@ -51,7 +51,7 @@ import { subscribeRecentRecipes } from '../utils/recentRecipesEvents';
 import { useBlurTabBarHeight } from '../navigation/BlurTabBar';
 import type { Recipe, RootStackParamList } from '../types';
 import { getEditorRecommendation } from '../services/api/editorRecommendationsApi';
-import { featuredRecipe, devModeSections } from '../data/homePageData';
+import { featuredRecipe, devModeSections, recipeCover } from '../data/homePageData';
 import { DEV_MODE } from '../config/devMode';
 import { RecipeImage } from '../components/RecipeImage';
 import { ImageDropZone, type DroppedImageFile, type ImageDropErrorCode } from '../components/ImageDropZone';
@@ -130,7 +130,7 @@ interface FeaturedCardProps {
 
 function FeaturedCard({ recipe, onPress }: FeaturedCardProps) {
   const copy = useCopy();
-  const featuredImageSource = recipe.localImage || (recipe.image ? { uri: recipe.image } : null);
+  const featuredImageSource = recipeCover(recipe, 960);
 
   return (
     <TouchableOpacity
@@ -167,7 +167,7 @@ function formatTime(minutes: number): string {
 
 function RecipeCard({ recipe, onPress }: RecipeCardProps) {
   const totalTime = (recipe.prepTime || 0) + (recipe.cookTime || 0);
-  const cardImageSource = recipe.localImage || (recipe.image ? { uri: recipe.image } : null);
+  const cardImageSource = recipeCover(recipe);
 
   return (
     <TouchableOpacity
@@ -1314,7 +1314,7 @@ export function RecipeListScreen() {
             <TouchableOpacity accessibilityRole="button" onPress={() => handleRecipePress(editorPick)}
               style={{ flexDirection: 'row', backgroundColor: '#183e30', borderRadius: 18, overflow: 'hidden' }}>
               <RecipeImage
-                source={editorPick.localImage || (editorPick.image ? { uri: editorPick.image } : null)}
+                source={recipeCover(editorPick, 960)}
                 style={{ width: '52%', height: Math.min(334, Math.max(264, viewport.height*0.37)) }}
                 placeholderStyle={{ backgroundColor: '#2c5845' }}
               />
@@ -1342,7 +1342,7 @@ export function RecipeListScreen() {
                     onPress={() => section.key === 'User Import' ? handleImportedRecipePress(recipe) : handleRecipePress(recipe)}>
                     <View style={{width:'100%',height:Math.round(span*0.68),borderRadius:14,overflow:'hidden',backgroundColor:'#eeeade'}}>
                       <RecipeImage
-                        source={recipe.localImage || (recipe.image ? { uri: recipe.image } : null)}
+                        source={recipeCover(recipe)}
                         style={{width:'100%',height:'100%'}}
                         placeholderStyle={{width:'100%',height:'100%'}}
                       />
