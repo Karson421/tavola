@@ -110,7 +110,7 @@ Rules:
                    (app.Environment.IsDevelopment() && origin.IsLoopback) ||
                    (origin.Scheme == "https" && origin.Authority == ctx.Request.Host.Value))))
                 return Results.StatusCode(403);
-            if (!enabled) return Results.StatusCode(503);
+
             if (!ctx.Request.HasJsonContentType() || ctx.Request.ContentLength is null or > 8000000) return Results.BadRequest();
             JsonElement input;
             try { input = await ctx.Request.ReadFromJsonAsync<JsonElement>(token); }
@@ -128,10 +128,11 @@ Rules:
                     foreach (var part in c.EnumerateArray())
                     {
                         if (part.ValueKind != JsonValueKind.Object || !part.TryGetProperty("type",out var t)) return Results.BadRequest();
-                        if (t.ToString()=="text" && part.TryGetProperty("text",out var text)) chars += text.ToString().Length;
+                        if (t.ToString()=="text" && part.TryGetProperty("text",out var text) && text.ValueKind == JsonValueKind.String) chars += text.ToString().Length;
                         else if (t.ToString()=="image" && part.TryGetProperty("source",out var src)
                             && src.ValueKind==JsonValueKind.Object && src.TryGetProperty("type",out var kind)
-                            && kind.ToString()=="base64") images++;
+                            && kind.ToString()=="base64" && src.TryGetProperty("data", out var data)
+                            && data.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(data.GetString())) images++;
                         else return Results.BadRequest();
                     }
                 }
@@ -140,9 +141,16 @@ Rules:
             if (chars > 12000 || images > 4) return Results.BadRequest();
             var last = messages[messages.GetArrayLength()-1];
             if (last.GetProperty("role").ToString() != "user") return Results.BadRequest();
-            var question = last.GetProperty("content").ToString();
-            if (question.StartsWith("[Discussing recipe:", StringComparison.Ordinal) && question.Contains('\n'))
-                question = question[(question.LastIndexOf('\n')+1)..];
+            var contentIn = last.GetProperty("content");
+            var question = KitchenScope.Question(contentIn);
+            bool hasPhoto = contentIn.ValueKind == JsonValueKind.Array &&
+                contentIn.EnumerateArray().Any(part => part.GetProperty("type").GetString() == "image");
+            if (KitchenScope.Decline(question, hasPhoto))
+            {
+                var frame = JsonSerializer.Serialize(new { choices = new[] { new { delta = new { content = KitchenScope.Reply(question) } } } });
+                return Results.Text($"data: {frame}\n\ndata: [DONE]\n\n", "text/event-stream");
+            }
+            if (!enabled) return Results.StatusCode(503);
             bool large = images > 0 || question.Length > 1200 || System.Text.RegularExpressions.Regex.IsMatch(question,
                 @"(?:generate|create|give|suggest|write|make|new|find|want|need).*recipes?\b|^recipes?\b|meal plan|grocery list|what can I (make|cook)|dinner|breakfast|lunch|suggest .*meal|食谱|菜谱|做法|做什么|晚餐|早餐|午餐|购物清单|生成|推荐|怎么做|怎么煮|how to (make|cook)|what should I cook",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
@@ -153,6 +161,10 @@ Rules:
                 return Results.Json(new { code = "daily_limit", tier = limit },statusCode:429);
             }
             var system = large ? Prompt : "Answer the cooking question concisely in the user's language. For a complete recipe, invite the user to request a recipe explicitly.";
+            var structured = (useOpenAI || google) && large && KitchenOutput.WantsStructured(question, hasPhoto);
+            var rules = structured ? KitchenScope.Instructions :
+                KitchenScope.Instructions.Replace(KitchenScope.Redirect, KitchenScope.Reply(question));
+            system = rules + "\n" + system;
             int budget = large ? 2600 : 400;
             if (useOpenAI || google)
             {
@@ -184,11 +196,11 @@ Rules:
                     ctx.Response.ContentType = "text/event-stream";
                     ctx.Response.Headers["Cache-Control"] = "no-cache, no-transform";
                     ctx.Response.Headers["X-Accel-Buffering"] = "no";
-                    var structured = large && KitchenOutput.WantsStructured(question, images > 0);
                     await foreach (var piece in models.Generate(allowed ? chat : null, chat, !large, budget,
-                        token, structured ? KitchenOutput.Valid : null, images > 0))
+                        token, structured ? text => text.Trim() == KitchenScope.Redirect || KitchenOutput.Valid(text) : null, images > 0))
                     {
-                        var text = structured ? KitchenOutput.Fence(piece) : piece;
+                        var text = piece.Trim() == KitchenScope.Redirect ? KitchenScope.Reply(question) :
+                            structured ? KitchenOutput.Fence(piece) : piece;
                         var frame = JsonSerializer.Serialize(new { choices = new[] { new { delta = new { content = text } } } });
                         await ctx.Response.WriteAsync($"data: {frame}\n\n",token);
                         await ctx.Response.Body.FlushAsync(token);
