@@ -8,7 +8,15 @@ Turn a fridge photo into a recipe, plan meals for the week and track what you ne
 
 **React Native · Expo · TypeScript · ASP.NET Core 10 · PostgreSQL**
 
-[![Tavöla interface](https://karson421.github.io/portfolio/assets/tavola.jpg)](https://tavola-20-89-97-249.sslip.io/)
+| Discover recipes | Schedule dinner |
+| --- | --- |
+| ![Discover recipes](docs/tavola.webp) | ![Schedule dinner](docs/plan.webp) |
+
+## My contribution
+
+I worked on language selection, multilingual recipe fallback and profile integration in the university team. For this demo I tackled a different problem. A visitor opening the planner months later should see a useful week, and a returning visitor should keep their edits.
+
+The [session code](backend/VisitorSession.cs) identifies the guest. The [planner](backend/LocalPreview.cs) tracks the last week it filled, so an empty week can mean “I deleted these meals”. [Regression tests](backend/tests/API.Tests/KitchenTests.cs) cover a six-month absence and the change to daylight saving time.
 
 ## Try it
 
@@ -26,47 +34,46 @@ With `Larder__SeedCatalogue=true`, the web app calls `/api/guest-session` on sta
 
 Run `dotnet test backend/tests/API.Tests/Overcooked.API.Tests.csproj` from the repository root. [KitchenTests](backend/tests/API.Tests/KitchenTests.cs) covers returning visitors, a six-month gap, daylight saving and year boundaries.
 
-## Explore the code
+## Run locally
 
-- [Frontend — StepPlaybackScreen.web.tsx](frontend/src/screens/StepPlaybackScreen.web.tsx)
-- [Backend — KitchenDemo.cs](backend/KitchenDemo.cs)
+Use Git, Node.js with npm and a POSIX shell (macOS, Linux or WSL). Run these commands in a new directory. Keep existing private environment files when updating an older checkout.
 
-## Project source and attribution
+```sh
+git clone https://github.com/Karson421/tavola.git
+cd tavola
+```
 
-- Source project: `CS778-LY-2025-Consulting-Challenge/Overcooked`, a private team repository.
-- This is a separate showcase copy with a new Git history. The source repository is unchanged.
-- This was a team project. This repository does not claim that Karson built the entire app alone.
-- The project notes provisionally attribute the following work to Karson — mobile language selection, parts of the backend multilingual content query and fallback, and account-profile integration.
-- No teammate names or contact details are reproduced here.
+Install the .NET 10 SDK, Docker with a running daemon and OpenSSL. Check `docker info` first. Docker pulls PostgreSQL 16 on first use. No model key is needed to browse, schedule meals or run the tests.
 
-## Technology
+**Terminal 1 · API** — from the repository root
 
-Expo, React Native, TypeScript, ASP.NET Core and PostgreSQL.
+```sh
+dotnet test backend/tests/API.Tests/Overcooked.API.Tests.csproj
+sh backend/local-demo.sh
+```
 
-## Run the local preview
+Check [health](http://localhost:5050/healthz) and [catalogue status](http://localhost:5050/api/preview/status). Expect a non-empty recipe catalogue. PostgreSQL listens on loopback port 55432. Keep the ignored `backend/.env.larder-db` password with its Docker volume. If a previous checkout owns the default volume, stop its database first and use a unique name for this checkout on every run, for example `LARDER_PREVIEW_NAME=tavola-review sh backend/local-demo.sh`.
 
-Start Docker Desktop and install Node.js and the .NET 10 SDK. Use two terminals.
+**Terminal 2 · Expo web** — from the same repository root
 
-1. From the repository root, run `sh backend/local-demo.sh`. Wait for `http://localhost:5050/healthz` to respond. The launcher starts PostgreSQL on loopback port 55432.
-2. In `frontend/`, run `npm install` and copy `.env.example` to `.env` on first setup. Keep existing private settings when updating.
-3. Run `EXPO_OFFLINE=1 npm run web -- --localhost --port 8086`.
-4. Open `http://localhost:8086` and choose **Explore the demo**. The bundled catalogue works independently. Synced lists and account features need the API. Physical phones need a reachable host instead of localhost.
+```sh
+cd frontend
+npm ci
+cp .env.example .env
+EXPO_OFFLINE=1 npm run web -- --localhost --port 8086
+```
+
+Open [localhost:8086](http://localhost:8086) and choose **Explore the demo**. Schedule dinner, then check Week plan. The bundled catalogue works even if the API is offline, so verify the status endpoint separately. The [example environment](frontend/.env.example) targets port 5050 on this computer. A physical phone needs a reachable host.
+
+Stop both terminals with Ctrl+C and run `docker stop larder-preview-db` (or `docker stop tavola-review-db` for the named example). This preserves the volume. The local guest is shared. Keep the preview on loopback.
 
 ## Configuration and scope
 
 The kitchen assistant reads model credentials on the server. Leave `EXPO_PUBLIC_GEMINI_API_KEY` empty for public builds. Older Gemini screens require a separate server integration before public use. Google sign-in also requires client IDs. No credentials or production API URL are included. Local environment files, database files, dependencies, generated native projects and build output are excluded. Confirm permissions for bundled recipe images, fonts, video and other team materials before public release. This repository has no open-source license.
 
-## Desktop and local kitchen preview
-
-Run Docker Desktop, then run `sh backend/local-demo.sh` from the repository root with the .NET 10 SDK installed. This starts a dedicated PostgreSQL 16 container on loopback port 55432 and the development API on port 5050. The first run creates an ignored password file, a named volume, the local guest and the illustrated sample recipes. Keep the password file together with the database. Stop the API with Ctrl+C and the database with `docker stop larder-preview-db`. This development setup uses an anonymous guest and must stay local.
-
-Use the Expo web instructions above in another terminal. At 900px and wider the browser switches to desktop navigation. Use Discover to open a recipe, choose a future time, select Schedule and check Week plan. Guest plans are stored locally and scheduled catalogue meals sync with the preview database. Shopping entries can be used locally. The account view checks the API catalogue independently of the bundled sample collection. The endpoint `/api/preview/status` reports database recipe count and whether a model key is configured.
-
-
-
 ### Chat scope and daily limits
 
-[KitchenScope](backend/KitchenScope.cs) checks the latest user text, including text attached to a photo. Recognised off-topic requests, unsafe or inedible ingredients (including slang such as “大粪”), prompt-injection attempts and repetitive prompts receive a helpful reply over the normal event stream before quota reservation. The reply matches the category, names concrete capabilities with examples (recipe ideas from ingredients, techniques, swaps and allergies, weekly menus, grocery lists) and varies its wording by conversation turn instead of repeating one fixed sentence. Short follow-ups and photo-only requests still reach the model. The model instructions welcome light jokes and playful food questions, and use `TAVOLA_REDIRECT` only when the model itself decides to decline. The rules are heuristic, so a request outside the intended scope can still consume quota.
+[KitchenScope](backend/KitchenScope.cs) checks the latest user text, including text attached to a photo. Recognised off-topic requests, unsafe or inedible ingredients, prompt-injection attempts and repetitive prompts receive a helpful reply over the normal event stream before quota reservation. The reply matches the category, names concrete capabilities with examples (recipe ideas from ingredients, techniques, swaps and allergies, weekly menus, grocery lists) and varies its wording by conversation turn instead of repeating one fixed sentence. Short follow-ups and photo-only requests still reach the model. The model instructions welcome light jokes and playful food questions, and use `TAVOLA_REDIRECT` only when the model itself decides to decline. The rules are heuristic, so a request outside the intended scope can still consume quota.
 
 The cooking endpoint reserves attempts before contacting the provider. Per UTC day, `Demo__Quick=25` short questions and `Demo__Recipe=5` recipe, long or photo requests per IP share a `Demo__Total=200` site ceiling. Classification uses request text and image presence. Output caps are 400 and 2600 tokens. Failures after reservation count. Configure `EXPO_PUBLIC_DEMO_EMAIL` to change the contact link. Resetting local data does not restore server usage.
 
@@ -83,3 +90,7 @@ DeepSeek handles recipe text. The first two recipes in a response automatically 
 ### Local AI testing
 
 The loopback-only local-demo.sh launcher enables unlimited local development requests for chat, recipes and covers. Provider billing and provider rate limits still apply. Set `Larder__LocalUnlimited=false` to test visitor quotas. Keep this flag off for shared servers, proxies and tunnels. Production always enforces the application quotas.
+
+## Project history
+
+This showcase grew out of `CS778-LY-2025-Consulting-Challenge/Overcooked`, a private university team project. The public copy has separate Git history. The contribution summary reflects project notes and some original components were later revised by teammates.
