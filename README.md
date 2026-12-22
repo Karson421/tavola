@@ -36,6 +36,8 @@ Run `dotnet test backend/tests/API.Tests/Overcooked.API.Tests.csproj` from the r
 
 ## Run locally
 
+Verified from a fresh clone on macOS arm64 with Node.js 26.13.1 and npm 11.20.0, plus .NET SDK 10.0.101.
+
 Use Git, Node.js with npm and a POSIX shell (macOS, Linux or WSL). Run these commands in a new directory. Keep existing private environment files when updating an older checkout.
 
 ```sh
@@ -90,6 +92,10 @@ DeepSeek handles recipe text. The first two recipes in a response automatically 
 ### Local AI testing
 
 The loopback-only local-demo.sh launcher enables unlimited local development requests for chat, recipes and covers. Provider billing and provider rate limits still apply. Set `Larder__LocalUnlimited=false` to test visitor quotas. Keep this flag off for shared servers, proxies and tunnels. Production always enforces the application quotas.
+
+## Deployment note
+
+The locked dependency tree produced npm audit warnings during clean installation. Review the findings in each npm directory before deployment. The steps above are for local evaluation.
 
 ## Project history
 
