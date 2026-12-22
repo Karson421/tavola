@@ -1,6 +1,8 @@
 # Tavöla
 
-[Live demo](https://tavola-20-89-97-249.sslip.io/) · [Case study](https://karson421.github.io/portfolio/work/tavola/) · [Portfolio](https://karson421.github.io/portfolio/)
+**Please [click here to try Tavöla online](https://tavola-20-89-97-249.sslip.io/).**
+
+To see what I built, [read the Tavöla case study](https://karson421.github.io/portfolio/work/tavola/). You can also [visit my portfolio website](https://karson421.github.io/portfolio/) or [view my CV online](https://karson421.github.io/portfolio/profile.html).
 
 Turn a fridge photo into a recipe, plan meals for the week and track what you need to buy.
 
