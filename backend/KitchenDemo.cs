@@ -147,7 +147,7 @@ Rules:
                 contentIn.EnumerateArray().Any(part => part.GetProperty("type").GetString() == "image");
             if (KitchenScope.Decline(question, hasPhoto))
             {
-                var frame = JsonSerializer.Serialize(new { choices = new[] { new { delta = new { content = KitchenScope.Reply(question) } } } });
+                var frame = JsonSerializer.Serialize(new { choices = new[] { new { delta = new { content = KitchenScope.Reply(question, messages.GetArrayLength()) } } } });
                 return Results.Text($"data: {frame}\n\ndata: [DONE]\n\n", "text/event-stream");
             }
             if (!enabled) return Results.StatusCode(503);
@@ -160,10 +160,10 @@ Rules:
                 ctx.Response.Headers.RetryAfter = Math.Max(1, Math.Ceiling((DateTime.UtcNow.Date.AddDays(1)-DateTime.UtcNow).TotalSeconds)).ToString();
                 return Results.Json(new { code = "daily_limit", tier = limit },statusCode:429);
             }
-            var system = large ? Prompt : "Answer the cooking question concisely in the user's language. For a complete recipe, invite the user to request a recipe explicitly.";
+            var system = large ? Prompt : "Answer the cooking question concisely in the user's language. Be warm, natural and specific, and keep light jokes playful. For a complete recipe, invite the user to request a recipe explicitly.";
             var structured = (useOpenAI || google) && large && KitchenOutput.WantsStructured(question, hasPhoto);
             var rules = structured ? KitchenScope.Instructions :
-                KitchenScope.Instructions.Replace(KitchenScope.Redirect, KitchenScope.Reply(question));
+                KitchenScope.Instructions.Replace(KitchenScope.Redirect, KitchenScope.Reply(question, messages.GetArrayLength()));
             system = rules + "\n" + system;
             int budget = large ? 2600 : 400;
             if (useOpenAI || google)
@@ -199,7 +199,7 @@ Rules:
                     await foreach (var piece in models.Generate(allowed ? chat : null, chat, !large, budget,
                         token, structured ? text => text.Trim() == KitchenScope.Redirect || KitchenOutput.Valid(text) : null, images > 0))
                     {
-                        var text = piece.Trim() == KitchenScope.Redirect ? KitchenScope.Reply(question) :
+                        var text = piece.Trim() == KitchenScope.Redirect ? KitchenScope.Reply(question, messages.GetArrayLength()) :
                             structured ? KitchenOutput.Fence(piece) : piece;
                         var frame = JsonSerializer.Serialize(new { choices = new[] { new { delta = new { content = text } } } });
                         await ctx.Response.WriteAsync($"data: {frame}\n\n",token);
