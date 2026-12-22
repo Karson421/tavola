@@ -12,6 +12,8 @@ Turn a fridge photo into a recipe, plan meals for the week and track what you ne
 
 Choose **Explore the demo**, open a recipe and schedule it. Check the weekly plan, then mark an item as bought in the shopping list.
 
+Each new web guest gets a separate seven-day session. On entry the demo checks the Auckland calendar and fills unplanned weeks from two weeks ago through two weeks ahead. New guests also see three example cooking records. Reloading keeps your changes. Sample cooking records do not count towards the popularity ranking.
+
 ## Explore the code
 
 - [Frontend — StepPlaybackScreen.web.tsx](frontend/src/screens/StepPlaybackScreen.web.tsx)

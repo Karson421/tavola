@@ -58,6 +58,12 @@ internal static class LocalPreview
             db.Recipes.Add(recipe);
         }
         await db.SaveChangesAsync();
+        // EnsureCreated does not add new tables to an existing showcase database.
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS "DemoPlans" (
+                "UserId" uuid PRIMARY KEY REFERENCES "Users"("Id") ON DELETE CASCADE,
+                "LastMonday" date NOT NULL);
+            """);
         if (app.Environment.IsDevelopment())
         {
             await db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS demo_versions (version text PRIMARY KEY)");
@@ -65,6 +71,11 @@ internal static class LocalPreview
             if (await db.Database.ExecuteSqlRawAsync("INSERT INTO demo_versions VALUES ('kitchen-v1') ON CONFLICT DO NOTHING") == 1)
             {
                 await FillKitchen(db, guest);
+                await db.SaveChangesAsync();
+            }
+            else
+            {
+                await ExtendPlan(db, guest);
                 await db.SaveChangesAsync();
             }
             await transaction.CommitAsync();
@@ -96,7 +107,7 @@ internal static class LocalPreview
 
     // Add to the same unit of work as a newly created visitor. Never reset
     // the visitor's changes on reload, including a deliberately empty list.
-    internal static async Task FillKitchen(ApplicationDbContext db, Guid guest)
+    internal static async Task FillKitchen(ApplicationDbContext db, Guid guest, DateTime? utcNow = null)
     {
         var ingredients = await db.Ingredients.ToDictionaryAsync(i => i.Name, i => i.Id);
         (string name, decimal qty, string unit, bool bought)[] basket = [
@@ -112,20 +123,72 @@ internal static class LocalPreview
                     db.ShoppingItems.Add(new ShoppingItem {UserId=guest, IngredientId=ingredient,
                         Quantity=item.qty, Unit=item.unit, IsPurchased=item.bought});
 
+        await ExtendPlan(db, guest, utcNow, initial: true);
+    }
+
+    internal static async Task ExtendPlan(ApplicationDbContext db, Guid guest, DateTime? utcNow = null,
+        bool initial = false)
+    {
+        var now = utcNow ?? DateTime.UtcNow;
         var zone = TimeZoneInfo.FindSystemTimeZoneById("Pacific/Auckland");
-        var today = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone).Date;
-        var planEmpty = !await db.ScheduledRecipes.AnyAsync(i=>i.UserId==guest && i.ScheduledAt >= DateTime.UtcNow);
-        var favouritesEmpty = !await db.UserFavorites.AnyAsync(i=>i.UserId==guest);
-        (int recipe,int day,int hour)[] meals = [(44,0,18),(116,1,8),(42,1,12),(49,2,18),(54,3,15)];
-        foreach (var meal in meals)
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, zone));
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var last = monday.AddDays(14);
+        var plan = await db.DemoPlans.FindAsync(guest);
+        if (plan != null && plan.LastMonday >= last) return;
+
+        var first = monday.AddDays(-14);
+        if (plan != null && plan.LastMonday >= first) first = plan.LastMonday.AddDays(7);
+        static Guid RecipeId(int n) => Guid.Parse($"00000000-0000-4000-8000-{n:D12}");
+        var available = (await db.Recipes.Where(r => r.UserId == null).Select(r => r.Id).ToListAsync()).ToHashSet();
+        if (available.Count == 0) return;
+        if (initial && !await db.UserFavorites.AnyAsync(i => i.UserId == guest))
+            foreach (var id in new[] { 44, 116, 49, 54 }.Select(RecipeId).Where(available.Contains))
+                db.UserFavorites.Add(new UserFavorite { UserId = guest, RecipeId = id });
+
+        DateTime Slot(DateOnly date, int hour, int minute = 0) =>
+            TimeZoneInfo.ConvertTimeToUtc(date.ToDateTime(new TimeOnly(hour, minute)), zone);
+        var start = Slot(first, 0);
+        var end = Slot(last.AddDays(7), 0);
+        var existing = await db.ScheduledRecipes.Where(m => m.UserId == guest &&
+            m.ScheduledAt >= start && m.ScheduledAt < end).Select(m => m.ScheduledAt).ToListAsync();
+        // Leave any week with an existing plan alone, including plans made before this feature.
+        var occupied = existing.Select(t => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(t, zone)))
+            .Select(d => (d.DayNumber - first.DayNumber) / 7).ToHashSet();
+
+        var dinners = new[] { 44, 414, 200, 104, 271, 49, 17300, 28814, 29879, 542 };
+        var lunches = new[] { 42, 314, 155, 278, 167, 198 };
+        var breakfasts = new[] { 116, 192, 153 };
+        var history = new List<ScheduledRecipe>();
+        int sequence = 0;
+        for (var day = first; day < last.AddDays(7); day = day.AddDays(1))
         {
-            var id = Guid.Parse($"00000000-0000-4000-8000-{meal.recipe:D12}");
-            if (!await db.Recipes.AnyAsync(r=>r.Id==id)) continue;
-            if (favouritesEmpty && meal.recipe!=42)
-                db.UserFavorites.Add(new UserFavorite {UserId=guest,RecipeId=id});
-            if (planEmpty)
-                db.ScheduledRecipes.Add(new ScheduledRecipe {UserId=guest,RecipeId=id,
-                    ScheduledAt=TimeZoneInfo.ConvertTimeToUtc(today.AddDays(meal.day).AddHours(meal.hour).AddMinutes(30),zone)});
+            int ordinal = day.DayNumber;
+            if (occupied.Contains((ordinal - first.DayNumber) / 7)) continue;
+            void AddMeal(int hour, int[] menu, int fallback)
+            {
+                var id = RecipeId(menu[ordinal % menu.Length]);
+                if (!available.Contains(id)) id = RecipeId(fallback);
+                if (!available.Contains(id)) return;
+                var when = Slot(day, hour, 30);
+                var meal = new ScheduledRecipe {
+                    UserId = guest, RecipeId = id, ScheduledAt = when,
+                    CreatedAt = when < now ? when.AddDays(-1) : now.AddMilliseconds(-(++sequence))
+                };
+                db.ScheduledRecipes.Add(meal);
+                if (when < now) history.Add(meal);
+            }
+            if (day.DayOfWeek is DayOfWeek.Monday or DayOfWeek.Saturday) AddMeal(8, breakfasts, 116);
+            if (day.DayOfWeek is DayOfWeek.Tuesday or DayOfWeek.Thursday or DayOfWeek.Sunday) AddMeal(12, lunches, 42);
+            AddMeal(18, dinners, 44);
         }
+        if (plan == null) db.DemoPlans.Add(new DemoPlan { UserId = guest, LastMonday = last });
+        else plan.LastMonday = last;
+        if (initial && !await db.CookingLogs.AnyAsync(i => i.UserId == guest))
+            foreach (var meal in history.OrderByDescending(m => m.ScheduledAt).DistinctBy(m => m.RecipeId).Take(3))
+                db.CookingLogs.Add(new CookingLog {
+                    UserId = guest, RecipeId = meal.RecipeId, CookedAt = meal.ScheduledAt,
+                    Notes = CookingLog.DemoNote
+                });
     }
 }

@@ -650,7 +650,7 @@ LIMIT @k;
         var take = limit > 0 ? limit : PopularDefaultLimit;
         var since = DateTime.UtcNow.Subtract(PopularWindow);
 
-        var logsQuery = _context.CookingLogs.Where(cl => cl.CookedAt >= since);
+        var logsQuery = _context.CookingLogs.Where(cl => cl.CookedAt >= since && cl.Notes != CookingLog.DemoNote);
         var hasLogs = await logsQuery.AnyAsync();
 
         if (!hasLogs)
@@ -833,6 +833,12 @@ LIMIT @k;
         }
         else
         {
+            if (existing.Notes == CookingLog.DemoNote)
+            {
+                existing.Notes = null;
+                existing.CookCount = 1;
+                existing.CookedAt = now;
+            }
             var lastCookedDate = existing.CookedAt.ToUniversalTime().Date;
             var todayDate = now.Date;
             existing.CookedAt = now;

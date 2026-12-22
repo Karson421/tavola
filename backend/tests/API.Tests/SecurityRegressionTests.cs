@@ -120,6 +120,27 @@ public class SecurityRegressionTests
     }
 
     [Fact]
+    public async Task SampleCookingHistoryDoesNotInflatePopularity()
+    {
+        using var db = NewDb();
+        var guest = Guid.NewGuid();
+        var sample = new Recipe { Title = "Demo lunch" };
+        var actual = new Recipe { Title = "Cooked dinner" };
+        db.Recipes.AddRange(sample, actual);
+        db.CookingLogs.AddRange(
+            new CookingLog { UserId = guest, RecipeId = sample.Id, Notes = CookingLog.DemoNote },
+            new CookingLog { UserId = Guid.NewGuid(), RecipeId = actual.Id });
+        await db.SaveChangesAsync();
+        var repo = NewRepository(db);
+        Assert.Equal(sample.Id, Assert.Single(await repo.GetRecentlyCookedAsync(guest, 10)).Id);
+        Assert.Equal(actual.Id, Assert.Single(await repo.GetPopularThisWeekAsync(guest, 10)).Id);
+        await repo.AddOrUpdateCookingLogAsync(guest, sample.Id);
+        await db.SaveChangesAsync();
+        Assert.Null(db.CookingLogs.Single(l => l.UserId == guest).Notes);
+        Assert.Contains(await repo.GetPopularThisWeekAsync(guest, 10), r => r.Id == sample.Id);
+    }
+
+    [Fact]
     public async Task PopularFallbackExcludesPrivateRecipesWhenNoLogs()
     {
         using var db = NewDb();

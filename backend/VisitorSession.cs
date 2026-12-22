@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection;
 using Overcooked.API.Data;
 using Overcooked.API.Models;
@@ -33,6 +34,17 @@ internal static class VisitorSession
                 var ttl = TimeSpan.FromDays(7);
                 ctx.Response.Cookies.Append("__Host-larder", protector.Protect(guest.ToString(),ttl),
                     new CookieOptions {HttpOnly=true, Secure=true, SameSite=SameSiteMode.Lax, Path="/", MaxAge=ttl});
+            }
+            else if (req.Path == "/api/guest-session" &&
+                ctx.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("Larder:SeedCatalogue"))
+            {
+                // Serialize concurrent browser tabs before checking the last seeded week.
+                await using var tx = await db.Database.BeginTransactionAsync(ctx.RequestAborted);
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT 1 FROM \"Users\" WHERE \"Id\" = {guest} FOR UPDATE", ctx.RequestAborted);
+                await LocalPreview.ExtendPlan(db, guest);
+                await db.SaveChangesAsync(ctx.RequestAborted);
+                await tx.CommitAsync(ctx.RequestAborted);
             }
             ctx.User = new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,guest.ToString())},"Guest"));
         }

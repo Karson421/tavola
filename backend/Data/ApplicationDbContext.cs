@@ -9,6 +9,7 @@ public class ApplicationDbContext : DbContext
     {
     }
 
+    public DbSet<DemoPlan> DemoPlans => Set<DemoPlan>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Recipe> Recipes => Set<Recipe>();
     public DbSet<UserFavorite> UserFavorites => Set<UserFavorite>();
@@ -114,6 +115,13 @@ public class ApplicationDbContext : DbContext
                 .WithMany(r => r.Steps)
                 .HasForeignKey(e => e.RecipeId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DemoPlan>(entity =>
+        {
+            entity.ToTable("DemoPlans");
+            entity.HasKey(e => e.UserId);
+            entity.HasOne<User>().WithOne().HasForeignKey<DemoPlan>(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // ScheduledRecipe
